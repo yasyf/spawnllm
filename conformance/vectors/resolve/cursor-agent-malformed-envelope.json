@@ -1,0 +1,19 @@
+{
+  "name": "cursor-agent-malformed-envelope",
+  "op": "resolve",
+  "input": {
+    "provider": "cursor-agent",
+    "raw": "not json",
+    "returncode": 0,
+    "stderr": "",
+    "wants_value": false
+  },
+  "expected": {
+    "status": "error",
+    "kind": "envelope",
+    "msg": "cursor-agent returned an invalid response envelope: not json",
+    "transient": false,
+    "cost_usd": null,
+    "usage": null
+  }
+}

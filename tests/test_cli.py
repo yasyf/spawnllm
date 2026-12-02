@@ -17,6 +17,7 @@ from spawnllm import (
     ClaudeCliBackend,
     ClaudeSdkBackend,
     CodexCliBackend,
+    CursorAgentCliBackend,
     DecideKeyMissing,
     Decision,
     GeminiCliBackend,
@@ -43,7 +44,16 @@ def test_help_exits_cleanly() -> None:
 def test_backends_lists_available() -> None:
     result = CliRunner().invoke(main, ["backends"])
     assert result.exit_code == 0
-    assert result.output.splitlines() == ["claude-sdk", "claude", "codex", "antigravity", "gemini", "apple", "mlx"]
+    assert result.output.splitlines() == [
+        "claude-sdk",
+        "claude",
+        "codex",
+        "antigravity",
+        "cursor-agent",
+        "gemini",
+        "apple",
+        "mlx",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -51,6 +61,7 @@ def test_backends_lists_available() -> None:
     [
         pytest.param("claude-sdk", ClaudeSdkBackend, id="claude-sdk"),
         pytest.param("claude", ClaudeCliBackend, id="claude"),
+        pytest.param("cursor-agent", CursorAgentCliBackend, id="cursor-agent"),
         pytest.param("gemini", GeminiCliBackend, id="gemini"),
         pytest.param("antigravity", AntigravityCliBackend, id="antigravity"),
     ],
@@ -81,6 +92,7 @@ def test_status_reports_per_backend_and_selection(monkeypatch: pytest.MonkeyPatc
             ClaudeCliBackend: BackendReady("claude"),
             CodexCliBackend: BackendNotInstalled(binary="codex", install_hint="npm install -g @openai/codex"),
             AntigravityCliBackend: BackendNotAuthenticated("agy"),
+            CursorAgentCliBackend: BackendNotAuthenticated("cursor-agent"),
             GeminiCliBackend: BackendNotAuthenticated("gemini"),
             AppleBackend: BackendReady("spawnllm-apple"),
         },
@@ -93,6 +105,7 @@ def test_status_reports_per_backend_and_selection(monkeypatch: pytest.MonkeyPatc
         "claude: ready",
         "codex: not installed — install with: npm install -g @openai/codex",
         "agy: not authenticated",
+        "cursor-agent: not authenticated",
         "gemini: not authenticated",
         "spawnllm-apple: ready",
         "selected: claude-sdk",
@@ -108,6 +121,7 @@ def test_status_selects_apple_when_it_is_the_only_ready_backend(monkeypatch: pyt
             ClaudeCliBackend: BackendNotAuthenticated("claude"),
             CodexCliBackend: BackendNotAuthenticated("codex"),
             AntigravityCliBackend: BackendNotAuthenticated("agy"),
+            CursorAgentCliBackend: BackendNotAuthenticated("cursor-agent"),
             GeminiCliBackend: BackendNotAuthenticated("gemini"),
             AppleBackend: BackendReady("spawnllm-apple"),
         },
@@ -120,6 +134,7 @@ def test_status_selects_apple_when_it_is_the_only_ready_backend(monkeypatch: pyt
         "claude: not authenticated",
         "codex: not authenticated",
         "agy: not authenticated",
+        "cursor-agent: not authenticated",
         "gemini: not authenticated",
         "spawnllm-apple: ready",
         "selected: spawnllm-apple",
@@ -134,6 +149,7 @@ def test_status_reports_none_available(monkeypatch: pytest.MonkeyPatch) -> None:
             ClaudeCliBackend: BackendNotAuthenticated("claude"),
             CodexCliBackend: BackendNotAuthenticated("codex"),
             AntigravityCliBackend: BackendNotAuthenticated("agy"),
+            CursorAgentCliBackend: BackendNotAuthenticated("cursor-agent"),
             GeminiCliBackend: BackendNotAuthenticated("gemini"),
             AppleBackend: BackendNotAuthenticated("spawnllm-apple"),
         },
@@ -146,6 +162,7 @@ def test_status_reports_none_available(monkeypatch: pytest.MonkeyPatch) -> None:
         "claude: not authenticated",
         "codex: not authenticated",
         "agy: not authenticated",
+        "cursor-agent: not authenticated",
         "gemini: not authenticated",
         "spawnllm-apple: not authenticated",
         "selected: none available",

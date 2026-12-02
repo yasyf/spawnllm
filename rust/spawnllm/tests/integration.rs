@@ -628,3 +628,67 @@ fn blocking_extract_deserializes_a_model() {
         .expect("blocking extract succeeds");
     assert_eq!(value, Sample { x: 42 });
 }
+
+#[tokio::test]
+async fn run_on_cursor_agent_returns_result_text_and_extract_parses_json() {
+    common::fixtures();
+    assert!(matches!(
+        Backend::CursorAgent
+            .check_status(Duration::from_secs(30))
+            .await,
+        BackendStatus::Ready { .. }
+    ));
+
+    let text = spawnllm::call(
+        "hi",
+        CallOpts {
+            backend: Some(Backend::CursorAgent),
+            ..CallOpts::default()
+        },
+    )
+    .await
+    .expect("cursor-agent call succeeds");
+    assert_eq!(text, "cursor-agent-hello");
+
+    let value: Sample = spawnllm::extract(
+        "give me x",
+        CallOpts {
+            backend: Some(Backend::CursorAgent),
+            ..CallOpts::default()
+        },
+    )
+    .await
+    .expect("cursor-agent extract succeeds");
+    assert_eq!(value, Sample { x: 42 });
+}
+
+#[allow(clippy::await_holding_lock)]
+#[tokio::test]
+async fn cursor_agent_strips_cursor_api_key_unless_api_auth() {
+    common::fixtures();
+    let _guard = common::ENV_LOCK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let prev = std::env::var_os("CURSOR_API_KEY");
+    let env_out = tempfile::NamedTempFile::new().unwrap();
+    let env_path = env_out.path().to_str().unwrap().to_owned();
+
+    set_process_env("CURSOR_API_KEY", "parent-cursor-key");
+    let default_spec =
+        RunSpec::new("hi", "composer-2.5-fast").env(env(&[("SPAWNLLM_FAKE_ENV_OUT", &env_path)]));
+    let default_res = spawnllm::run_on(&Backend::CursorAgent, default_spec).await;
+    let default_seen = std::fs::read_to_string(&env_path).unwrap();
+
+    let api_spec = RunSpec::new("hi", "composer-2.5-fast")
+        .api_auth(true)
+        .env(env(&[("SPAWNLLM_FAKE_ENV_OUT", &env_path)]));
+    let api_res = spawnllm::run_on(&Backend::CursorAgent, api_spec).await;
+    let api_seen = std::fs::read_to_string(&env_path).unwrap();
+
+    restore_process_env("CURSOR_API_KEY", prev);
+
+    default_res.outcome.expect("default cursor-agent succeeds");
+    api_res.outcome.expect("api_auth cursor-agent succeeds");
+    assert_eq!(default_seen, "CURSOR_API_KEY=<unset>\n");
+    assert_eq!(api_seen, "CURSOR_API_KEY=parent-cursor-key\n");
+}

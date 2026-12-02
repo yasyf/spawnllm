@@ -620,3 +620,61 @@ func TestCallResolvesModelTier(t *testing.T) {
 		t.Fatalf("Call = %q, want ping", got)
 	}
 }
+
+func TestCursorAgentCallExtractAndEnvStripping(t *testing.T) {
+	withFakeBin(t)
+	if st := CursorAgentBackend().CheckStatus(context.Background()); !st.Ready() {
+		t.Fatalf("CheckStatus = %+v, want ready", st)
+	}
+
+	got, err := Call(context.Background(), "hello-cursor", CallOpts{Backend: CursorAgentBackend()})
+	if err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	if got != "hello-cursor" {
+		t.Fatalf("Call = %q, want hello-cursor", got)
+	}
+
+	extracted, err := Extract[echoResult](context.Background(), "structured-cursor", CallOpts{Backend: CursorAgentBackend()})
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if extracted.Echo != "structured-cursor" {
+		t.Fatalf("Extract = %+v, want Echo=structured-cursor", extracted)
+	}
+
+	t.Setenv("CURSOR_API_KEY", "parent-cursor-key")
+	envOut := filepath.Join(t.TempDir(), "env")
+	resp, err := RunOn(context.Background(), CursorAgentBackend(), RunSpec{
+		Prompt: "ping",
+		Model:  "composer-2.5-fast",
+		Env:    map[string]string{"FAKE_ENV_OUT": envOut},
+	})
+	if err != nil || resp.Err != nil {
+		t.Fatalf("default RunOn failed: err=%v resp.Err=%v", err, resp.Err)
+	}
+	seen, err := os.ReadFile(envOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(seen) != "CURSOR_API_KEY=<unset>\n" {
+		t.Fatalf("default run saw %q, want CURSOR_API_KEY=<unset>", string(seen))
+	}
+
+	resp, err = RunOn(context.Background(), CursorAgentBackend(), RunSpec{
+		Prompt:  "ping",
+		Model:   "composer-2.5-fast",
+		APIAuth: true,
+		Env:     map[string]string{"FAKE_ENV_OUT": envOut},
+	})
+	if err != nil || resp.Err != nil {
+		t.Fatalf("api_auth RunOn failed: err=%v resp.Err=%v", err, resp.Err)
+	}
+	seen, err = os.ReadFile(envOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(seen) != "CURSOR_API_KEY=parent-cursor-key\n" {
+		t.Fatalf("api_auth run saw %q, want CURSOR_API_KEY=parent-cursor-key", string(seen))
+	}
+}

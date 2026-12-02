@@ -17,6 +17,7 @@ from spawnllm import (
     ClaudeCliBackend,
     ClaudeSdkBackend,
     CodexCliBackend,
+    CursorAgentCliBackend,
     GeminiCliBackend,
     RunSpec,
     _core,
@@ -34,7 +35,14 @@ from spawnllm.backends.base import (
 from spawnllm.backends.registry import select_backend
 from spawnllm.proc import RunResult
 
-OTHER_BACKENDS = (ClaudeSdkBackend, ClaudeCliBackend, CodexCliBackend, AntigravityCliBackend, GeminiCliBackend)
+OTHER_BACKENDS = (
+    ClaudeSdkBackend,
+    ClaudeCliBackend,
+    CodexCliBackend,
+    AntigravityCliBackend,
+    CursorAgentCliBackend,
+    GeminiCliBackend,
+)
 INSTALL_HINT = "swift build -c release --package-path swift/spawnllm-apple"
 
 

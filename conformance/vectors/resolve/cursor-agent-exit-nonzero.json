@@ -1,0 +1,19 @@
+{
+  "name": "cursor-agent-exit-nonzero",
+  "op": "resolve",
+  "input": {
+    "provider": "cursor-agent",
+    "raw": "",
+    "returncode": 1,
+    "stderr": "cursor-agent: auth expired",
+    "wants_value": false
+  },
+  "expected": {
+    "status": "error",
+    "kind": "exit",
+    "msg": "cursor-agent exited 1: cursor-agent: auth expired",
+    "transient": false,
+    "cost_usd": null,
+    "usage": null
+  }
+}

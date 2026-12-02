@@ -5,11 +5,18 @@ use serde_json::Value;
 
 use crate::auth::{
     ANTIGRAVITY_API_KEY_VARS, APPLE_API_KEY_VARS, CLAUDE_API_KEY_VARS, CLAUDE_LIGHT_ENV,
-    CODEX_API_KEY_VARS, GEMINI_API_KEY_VARS,
+    CODEX_API_KEY_VARS, CURSOR_AGENT_API_KEY_VARS, GEMINI_API_KEY_VARS,
 };
 use crate::{OpError, OpResult};
 
-const PROVIDERS: [&str; 5] = ["claude", "codex", "antigravity", "gemini", "apple"];
+const PROVIDERS: [&str; 6] = [
+    "claude",
+    "codex",
+    "antigravity",
+    "cursor-agent",
+    "gemini",
+    "apple",
+];
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct ModelTiers {
@@ -44,6 +51,7 @@ pub fn capabilities() -> Capabilities {
         api_key_vars: BTreeMap::from([
             ("claude", CLAUDE_API_KEY_VARS.to_vec()),
             ("codex", CODEX_API_KEY_VARS.to_vec()),
+            ("cursor-agent", CURSOR_AGENT_API_KEY_VARS.to_vec()),
             ("gemini", GEMINI_API_KEY_VARS.to_vec()),
             ("antigravity", ANTIGRAVITY_API_KEY_VARS.to_vec()),
             ("apple", APPLE_API_KEY_VARS.to_vec()),
@@ -80,6 +88,14 @@ pub fn capabilities() -> Capabilities {
                 },
             ),
             (
+                "cursor-agent",
+                ModelTiers {
+                    large: Some("claude-opus-5-5-high"),
+                    medium: Some("composer-2.5"),
+                    small: Some("composer-2.5-fast"),
+                },
+            ),
+            (
                 "gemini",
                 ModelTiers {
                     large: Some("gemini-3-pro-preview"),
@@ -93,6 +109,7 @@ pub fn capabilities() -> Capabilities {
             ("claude", "claude"),
             ("codex", "codex"),
             ("antigravity", "agy"),
+            ("cursor-agent", "cursor-agent"),
             ("gemini", "gemini"),
             ("apple", "spawnllm-apple"),
         ]),
@@ -102,6 +119,10 @@ pub fn capabilities() -> Capabilities {
             (
                 "antigravity",
                 "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            ),
+            (
+                "cursor-agent",
+                "curl https://cursor.com/install -fsS | bash",
             ),
             ("gemini", "npm install -g @google/gemini-cli"),
             (

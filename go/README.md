@@ -1,6 +1,6 @@
 # spawnllm for Go
 
-**Delete your `exec.Command("claude", "-p", ...)` plumbing.** This module subshells the claude, codex, gemini, and agy CLIs (or POSTs to an OpenAI-compatible endpoint) and returns one typed `Response` — the same engine as the [Python package](https://github.com/yasyf/spawnllm), compiled from the shared Rust core to WASM and run under [wazero](https://github.com/tetratelabs/wazero), so `go get` needs no cgo and no extra toolchain.
+**Delete your `exec.Command("claude", "-p", ...)` plumbing.** This module subshells the claude, codex, cursor-agent, gemini, and agy CLIs (or POSTs to an OpenAI-compatible endpoint) and returns one typed `Response` — the same engine as the [Python package](https://github.com/yasyf/spawnllm), compiled from the shared Rust core to WASM and run under [wazero](https://github.com/tetratelabs/wazero), so `go get` needs no cgo and no extra toolchain.
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/yasyf/spawnllm/go.svg)](https://pkg.go.dev/github.com/yasyf/spawnllm/go)
 
@@ -50,7 +50,7 @@ call: pong
 extract: Paris
 ```
 
-No API keys: the CLI backends drive the logins you already have, auto-selecting the first ready backend (claude, then codex, then agy, then apple — small-tier requests only; an explicit `AppleBackend()` works at any tier). `Extract` turns your struct into a strict JSON-schema constraint on the call itself and unmarshals the validated reply.
+No API keys: the CLI backends drive the logins you already have, auto-selecting the first ready backend (claude, then codex, then agy, then cursor-agent, then apple — small-tier requests only; an explicit `AppleBackend()` works at any tier). `Extract` turns your struct into a strict JSON-schema constraint on the call itself and unmarshals the validated reply.
 
 ## The contract
 
@@ -65,6 +65,7 @@ No API keys: the CLI backends drive the logins you already have, auto-selecting 
 | `ClaudeBackend()` | `claude` | `claude` login (keychain-aware on macOS) |
 | `CodexBackend()` | `codex` | `codex login` |
 | `AntigravityBackend()` | `agy` | keychain, or `GEMINI_API_KEY`/`ANTIGRAVITY_API_KEY` |
+| `CursorAgentBackend()` | `cursor-agent` | `cursor-agent login` (`CURSOR_API_KEY` stripped unless `APIAuth: true`) |
 | `GeminiBackend()` | `gemini` | OAuth or `GEMINI_API_KEY`; never auto-selected |
 | `AppleBackend()` | `spawnllm-apple` | none — the Apple Intelligence model resident on-device (macOS 26+, Apple Silicon) |
 | `OpenAIEndpoint(url, model, opts)` | — | any OpenAI-compatible `/chat/completions` server |

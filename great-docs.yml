@@ -95,13 +95,14 @@ reference:
       - decide.api_key
       - decide.store_key
   - title: Backends
-    desc: CLI backends (Claude, Codex, and the Gemini family), the in-process Claude Agent SDK backend, the Apple Foundation Models backend over its bundled Swift sidecar, the MLX and OpenAI-endpoint backends, the specialty registry, backend selection, and install/auth status checks.
+    desc: CLI backends (Claude, Codex, Cursor Agent, and the Gemini family), the in-process Claude Agent SDK backend, the Apple Foundation Models backend over its bundled Swift sidecar, the MLX and OpenAI-endpoint backends, the specialty registry, backend selection, and install/auth status checks.
     contents:
       - LlmBackend
       - CliBackend
       - ClaudeCliBackend
       - ClaudeSdkBackend
       - CodexCliBackend
+      - CursorAgentCliBackend
       - GeminiCliBackend
       - AntigravityCliBackend
       - AppleBackend

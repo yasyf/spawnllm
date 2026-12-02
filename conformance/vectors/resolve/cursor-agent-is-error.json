@@ -1,0 +1,19 @@
+{
+  "name": "cursor-agent-is-error",
+  "op": "resolve",
+  "input": {
+    "provider": "cursor-agent",
+    "raw": "{\"type\": \"result\", \"subtype\": \"error\", \"is_error\": true, \"result\": \"Overloaded\"}",
+    "returncode": 0,
+    "stderr": "",
+    "wants_value": false
+  },
+  "expected": {
+    "status": "error",
+    "kind": "envelope",
+    "msg": "Overloaded",
+    "transient": true,
+    "cost_usd": null,
+    "usage": null
+  }
+}

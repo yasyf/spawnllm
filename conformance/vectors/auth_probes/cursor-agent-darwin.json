@@ -1,0 +1,24 @@
+{
+  "name": "cursor-agent-darwin",
+  "op": "auth_probes",
+  "input": {
+    "provider": "cursor-agent",
+    "host": {
+      "platform": "darwin",
+      "home": "/Users/testuser"
+    }
+  },
+  "expected": {
+    "binary": "cursor-agent",
+    "install_hint": "curl https://cursor.com/install -fsS | bash",
+    "probes": [
+      {
+        "kind": "exec_exit0",
+        "argv": [
+          "cursor-agent",
+          "status"
+        ]
+      }
+    ]
+  }
+}

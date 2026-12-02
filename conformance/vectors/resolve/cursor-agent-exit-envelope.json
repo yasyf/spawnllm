@@ -1,0 +1,19 @@
+{
+  "name": "cursor-agent-exit-envelope",
+  "op": "resolve",
+  "input": {
+    "provider": "cursor-agent",
+    "raw": "{\"type\": \"result\", \"subtype\": \"error\", \"is_error\": true, \"result\": \"Not logged in\"}",
+    "returncode": 1,
+    "stderr": "",
+    "wants_value": false
+  },
+  "expected": {
+    "status": "error",
+    "kind": "exit",
+    "msg": "cursor-agent exited 1: Not logged in",
+    "transient": false,
+    "cost_usd": null,
+    "usage": null
+  }
+}

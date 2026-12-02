@@ -13,6 +13,8 @@ const APPLE_TRANSIENT_KINDS: &[&str] = &["RateLimitedError", "ConcurrentRequests
 enum Provider {
     Claude,
     Codex,
+    #[serde(rename = "cursor-agent")]
+    CursorAgent,
     Gemini,
     Antigravity,
     Apple,
@@ -24,6 +26,7 @@ impl Provider {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::CursorAgent => "cursor-agent",
             Self::Gemini => "gemini",
             Self::Antigravity => "antigravity",
             Self::Apple => "apple",
@@ -298,14 +301,83 @@ fn resolve_openai(raw: &str, wants_value: bool) -> Resolved {
     )
 }
 
+fn cursor_agent_event(raw: &str) -> Option<Map<String, Value>> {
+    match serde_json::from_str(raw).ok()? {
+        Value::Object(event) => Some(event),
+        _ => None,
+    }
+}
+
+fn cursor_agent_error_reason(event: Option<&Map<String, Value>>) -> Option<String> {
+    let event = event?;
+    let is_error = event.get("is_error").and_then(Value::as_bool) == Some(true)
+        || event.get("subtype").and_then(Value::as_str) == Some("error");
+    if !is_error {
+        return None;
+    }
+    Some(
+        event
+            .get("result")
+            .and_then(Value::as_str)
+            .or_else(|| event.get("error").and_then(Value::as_str))
+            .unwrap_or("cursor-agent reported an error")
+            .to_owned(),
+    )
+}
+
+fn resolve_cursor_agent(raw: &str, wants_value: bool) -> Resolved {
+    let Some(event) = cursor_agent_event(raw) else {
+        return error(
+            ResolveErrorKind::Envelope,
+            format!(
+                "cursor-agent returned an invalid response envelope: {}",
+                tail_2000(raw)
+            ),
+            None,
+            None,
+        );
+    };
+    let (cost_usd, usage) = claude_accounting(Some(&event));
+
+    if let Some(msg) = cursor_agent_error_reason(Some(&event)) {
+        return error(ResolveErrorKind::Envelope, msg, cost_usd, usage);
+    }
+
+    let Some(text) = event.get("result").and_then(Value::as_str) else {
+        return error(
+            ResolveErrorKind::Envelope,
+            format!(
+                "cursor-agent response did not contain result text: {}",
+                tail_2000(raw)
+            ),
+            cost_usd,
+            usage,
+        );
+    };
+    finish(
+        Provider::CursorAgent,
+        text.to_owned(),
+        wants_value,
+        None,
+        cost_usd,
+        usage,
+    )
+}
+
 fn resolve(input: ResolveInput) -> Resolved {
     if input.returncode != 0 {
-        let (reason, cost_usd, usage) = if matches!(input.provider, Provider::Claude) {
-            let event = claude_result_event(&input.raw);
-            let (cost_usd, usage) = claude_accounting(event.as_ref());
-            (claude_error_reason(event.as_ref()), cost_usd, usage)
-        } else {
-            (None, None, None)
+        let (reason, cost_usd, usage) = match input.provider {
+            Provider::Claude => {
+                let event = claude_result_event(&input.raw);
+                let (cost_usd, usage) = claude_accounting(event.as_ref());
+                (claude_error_reason(event.as_ref()), cost_usd, usage)
+            }
+            Provider::CursorAgent => {
+                let event = cursor_agent_event(&input.raw);
+                let (cost_usd, usage) = claude_accounting(event.as_ref());
+                (cursor_agent_error_reason(event.as_ref()), cost_usd, usage)
+            }
+            _ => (None, None, None),
         };
         let reason = reason.unwrap_or_else(|| match tail_2000(&input.stderr) {
             stderr if stderr.is_empty() => tail_2000(&input.raw),
@@ -330,6 +402,7 @@ fn resolve(input: ResolveInput) -> Resolved {
             None,
             None,
         ),
+        Provider::CursorAgent => resolve_cursor_agent(&input.raw, input.wants_value),
         Provider::Gemini => resolve_gemini(&input.raw, input.wants_value),
         Provider::Antigravity => finish(
             Provider::Antigravity,

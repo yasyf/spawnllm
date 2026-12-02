@@ -27,11 +27,12 @@ pub struct OpenAiEndpoint {
     pub reasoning_effort: Option<ReasoningEffort>,
 }
 
-/// A concrete LLM backend: one of the five CLIs, or an OpenAI-compatible endpoint.
+/// A concrete LLM backend: one of the six CLIs, or an OpenAI-compatible endpoint.
 #[derive(Debug, Clone)]
 pub enum Backend {
     Claude,
     Codex,
+    CursorAgent,
     Gemini,
     Antigravity,
     Apple,
@@ -75,6 +76,7 @@ impl Backend {
         match self {
             Backend::Claude => "claude",
             Backend::Codex => "codex",
+            Backend::CursorAgent => "cursor-agent",
             Backend::Gemini => "gemini",
             Backend::Antigravity => "antigravity",
             Backend::Apple => "apple",
@@ -88,7 +90,7 @@ impl Backend {
             Backend::Claude => Some("anthropic"),
             Backend::Codex => Some("openai"),
             Backend::Apple => Some("apple"),
-            Backend::Gemini | Backend::Antigravity => None,
+            Backend::CursorAgent | Backend::Gemini | Backend::Antigravity => None,
             #[cfg(feature = "openai")]
             Backend::OpenAiEndpoint(_) => Some("openai"),
         }
@@ -315,6 +317,7 @@ fn backend_from_name(name: &str) -> Backend {
     match name {
         "claude" => Backend::Claude,
         "codex" => Backend::Codex,
+        "cursor-agent" => Backend::CursorAgent,
         "gemini" => Backend::Gemini,
         "antigravity" => Backend::Antigravity,
         "apple" => Backend::Apple,
@@ -345,11 +348,11 @@ mod tests {
     fn the_tier_gate_leaves_the_unrestricted_backends_alone() {
         assert_eq!(
             order(None, Some(ModelTier::Large)),
-            vec!["claude", "codex", "antigravity"]
+            vec!["claude", "codex", "antigravity", "cursor-agent"]
         );
         assert_eq!(
             order(Some(Specialty::Debugging), Some(ModelTier::Large)),
-            vec!["codex", "claude", "antigravity"]
+            vec!["codex", "claude", "antigravity", "cursor-agent"]
         );
     }
 }

@@ -523,6 +523,36 @@ fn plan_cases() -> Vec<Case> {
                 ..spec("hi", "gemini-3.5")
             },
         ),
+        plan_case(
+            "cursor-agent-default",
+            "cursor-agent",
+            spec("hi", "composer-2.5-fast"),
+        ),
+        plan_case(
+            "cursor-agent-api-auth",
+            "cursor-agent",
+            RunSpec {
+                api_auth: true,
+                ..spec("hi", "composer-2.5-fast")
+            },
+        ),
+        plan_case(
+            "cursor-agent-agent",
+            "cursor-agent",
+            RunSpec {
+                agent: true,
+                ..spec("hi", "composer-2.5")
+            },
+        ),
+        plan_case(
+            "cursor-agent-schema",
+            "cursor-agent",
+            RunSpec {
+                schema: Some(schema_value()),
+                ..spec("hi", "composer-2.5-fast")
+            },
+        ),
+        plan_case("cursor-agent-empty-model", "cursor-agent", spec("hi", "")),
         plan_case("apple-default", "apple", spec("hi", "")),
         plan_case(
             "apple-schema",
@@ -798,6 +828,54 @@ fn resolve_cases() -> Vec<Case> {
             false,
         ),
         resolve_case(
+            "cursor-agent-ok-text",
+            "cursor-agent",
+            r#"{"type": "result", "subtype": "success", "is_error": false, "duration_ms": 1200, "result": "hello world", "session_id": "sess-1"}"#,
+            0,
+            "",
+            false,
+        ),
+        resolve_case(
+            "cursor-agent-ok-value",
+            "cursor-agent",
+            r#"{"type": "result", "subtype": "success", "is_error": false, "result": "```json\n{\"answer\": \"7\"}\n```"}"#,
+            0,
+            "",
+            true,
+        ),
+        resolve_case(
+            "cursor-agent-is-error",
+            "cursor-agent",
+            r#"{"type": "result", "subtype": "error", "is_error": true, "result": "Overloaded"}"#,
+            0,
+            "",
+            false,
+        ),
+        resolve_case(
+            "cursor-agent-malformed-envelope",
+            "cursor-agent",
+            "not json",
+            0,
+            "",
+            false,
+        ),
+        resolve_case(
+            "cursor-agent-exit-nonzero",
+            "cursor-agent",
+            "",
+            1,
+            "cursor-agent: auth expired",
+            false,
+        ),
+        resolve_case(
+            "cursor-agent-exit-envelope",
+            "cursor-agent",
+            r#"{"type": "result", "subtype": "error", "is_error": true, "result": "Not logged in"}"#,
+            1,
+            "",
+            false,
+        ),
+        resolve_case(
             "apple-ok-text",
             "apple",
             r#"{"status": "ok", "text": "hello world"}"#,
@@ -1029,6 +1107,8 @@ fn auth_probe_cases() -> Vec<Case> {
         auth_probe_case("gemini-linux", "gemini", "linux", HOME_LINUX),
         auth_probe_case("antigravity-darwin", "antigravity", "darwin", HOME_DARWIN),
         auth_probe_case("antigravity-linux", "antigravity", "linux", HOME_LINUX),
+        auth_probe_case("cursor-agent-darwin", "cursor-agent", "darwin", HOME_DARWIN),
+        auth_probe_case("cursor-agent-linux", "cursor-agent", "linux", HOME_LINUX),
         auth_probe_case("apple-darwin", "apple", "darwin", HOME_DARWIN),
         auth_probe_case("openai-endpoint", "openai_endpoint", "darwin", HOME_DARWIN),
     ]

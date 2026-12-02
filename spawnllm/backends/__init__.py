@@ -16,6 +16,7 @@ from spawnllm.backends.base import (
 from spawnllm.backends.claude import ClaudeCliBackend
 from spawnllm.backends.claude_sdk import ClaudeSdkBackend
 from spawnllm.backends.codex import CodexCliBackend
+from spawnllm.backends.cursor_agent import CursorAgentCliBackend
 from spawnllm.backends.gemini import AntigravityCliBackend, GeminiCliBackend
 from spawnllm.backends.mlx import MlxBackend
 from spawnllm.backends.openai_endpoint import OpenAiEndpointBackend
@@ -34,6 +35,7 @@ __all__ = [
     "ClaudeSdkBackend",
     "CliBackend",
     "CodexCliBackend",
+    "CursorAgentCliBackend",
     "GeminiCliBackend",
     "LlmBackend",
     "LlmBackends",

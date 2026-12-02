@@ -14,6 +14,7 @@ from spawnllm import (
     ClaudeCliBackend,
     ClaudeSdkBackend,
     CodexCliBackend,
+    CursorAgentCliBackend,
     GeminiCliBackend,
     select_backend,
 )
@@ -25,21 +26,24 @@ if TYPE_CHECKING:
 
 CLAUDE_HINT = "curl -fsSL https://claude.ai/install.sh | bash"
 CODEX_HINT = "npm install -g @openai/codex"
+CURSOR_AGENT_HINT = "curl https://cursor.com/install -fsS | bash"
 GEMINI_HINT = "npm install -g @google/gemini-cli"
 AGY_HINT = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
 
 NOT_INSTALLED = [
     pytest.param(ClaudeCliBackend, "claude", CLAUDE_HINT, id="claude"),
     pytest.param(CodexCliBackend, "codex", CODEX_HINT, id="codex"),
+    pytest.param(CursorAgentCliBackend, "cursor-agent", CURSOR_AGENT_HINT, id="cursor-agent"),
     pytest.param(GeminiCliBackend, "gemini", GEMINI_HINT, id="gemini"),
     pytest.param(AntigravityCliBackend, "agy", AGY_HINT, id="agy"),
 ]
 
 # The auth-probe executor runs every subprocess-backed probe through the host
-# module, so one patch point serves each exec_exit0 (claude/codex) probe.
+# module, so one patch point serves each exec_exit0 (claude/codex/cursor-agent) probe.
 SUBPROCESS_AUTH = [
     pytest.param(ClaudeCliBackend, "claude", id="claude"),
     pytest.param(CodexCliBackend, "codex", id="codex"),
+    pytest.param(CursorAgentCliBackend, "cursor-agent", id="cursor-agent"),
 ]
 
 
@@ -161,7 +165,14 @@ def timed_out(self: LlmBackend, *, timeout: int = 10):
 
 class TestSelectBackend:
     def test_all_ready_returns_first_in_priority(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for cls in (ClaudeSdkBackend, ClaudeCliBackend, CodexCliBackend, AntigravityCliBackend, GeminiCliBackend):
+        for cls in (
+            ClaudeSdkBackend,
+            ClaudeCliBackend,
+            CodexCliBackend,
+            AntigravityCliBackend,
+            CursorAgentCliBackend,
+            GeminiCliBackend,
+        ):
             monkeypatch.setattr(cls, "check_status", ready)
         assert isinstance(select_backend(), ClaudeSdkBackend)
 
@@ -170,11 +181,28 @@ class TestSelectBackend:
         monkeypatch.setattr(ClaudeCliBackend, "check_status", unauthenticated)
         monkeypatch.setattr(CodexCliBackend, "check_status", unauthenticated)
         monkeypatch.setattr(AntigravityCliBackend, "check_status", ready)
+        monkeypatch.setattr(CursorAgentCliBackend, "check_status", ready)
         monkeypatch.setattr(GeminiCliBackend, "check_status", ready)
         assert isinstance(select_backend(), AntigravityCliBackend)
 
+    def test_falls_through_to_cursor_agent(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(ClaudeSdkBackend, "check_status", unauthenticated)
+        monkeypatch.setattr(ClaudeCliBackend, "check_status", unauthenticated)
+        monkeypatch.setattr(CodexCliBackend, "check_status", unauthenticated)
+        monkeypatch.setattr(AntigravityCliBackend, "check_status", unauthenticated)
+        monkeypatch.setattr(CursorAgentCliBackend, "check_status", ready)
+        monkeypatch.setattr(GeminiCliBackend, "check_status", ready)
+        assert isinstance(select_backend(), CursorAgentCliBackend)
+
     def test_none_ready_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for cls in (ClaudeSdkBackend, ClaudeCliBackend, CodexCliBackend, AntigravityCliBackend, GeminiCliBackend):
+        for cls in (
+            ClaudeSdkBackend,
+            ClaudeCliBackend,
+            CodexCliBackend,
+            AntigravityCliBackend,
+            CursorAgentCliBackend,
+            GeminiCliBackend,
+        ):
             monkeypatch.setattr(cls, "check_status", unauthenticated)
         with pytest.raises(BackendUnavailable):
             select_backend()
