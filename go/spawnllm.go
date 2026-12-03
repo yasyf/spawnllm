@@ -1,5 +1,5 @@
-// Package spawnllm runs LLM calls through provider CLIs (claude, codex, gemini,
-// agy) or an OpenAI-compatible endpoint, returning one typed Response. Argv
+// Package spawnllm runs LLM calls through provider CLIs (claude, codex,
+// cursor-agent, gemini, agy) or an OpenAI-compatible endpoint, returning one typed Response. Argv
 // planning, output resolution, schema strictification, and retry policy execute
 // in the embedded spawnllm-core WASM engine shared with the Python and Rust
 // implementations; this package is the I/O host: it spawns processes, manages

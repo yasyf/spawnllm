@@ -18,5 +18,7 @@ TModel = Literal["small", "medium", "large"]
 TReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
 """A `reasoning_effort` an OpenAI-compatible endpoint accepts; `OpenAiEndpointBackend` sends it with every request."""
 
-ProviderName = Literal["claude", "claude-sdk", "codex", "gemini", "antigravity", "mlx", "apple", "openai_endpoint"]
+ProviderName = Literal[
+    "claude", "claude-sdk", "codex", "cursor-agent", "gemini", "antigravity", "mlx", "apple", "openai_endpoint"
+]
 """Backend provider identifier; keys the per-backend `provider_configs` on a `RunSpec`."""

@@ -71,7 +71,7 @@ from spawnllm import call_sync
 print(call_sync("Reply with just the word: pong"))
 ```
 
-Prints `pong`, billed to your Claude plan even with `ANTHROPIC_API_KEY` exported. Pass `api_auth=True` to opt back into key auth. The same guard covers codex (`OPENAI_API_KEY`/`CODEX_API_KEY`) and the Gemini family, in Python, Go, and Rust alike; an explicit `RunSpec.env` entry always wins.
+Prints `pong`, billed to your Claude plan even with `ANTHROPIC_API_KEY` exported. Pass `api_auth=True` to opt back into key auth. The same guard covers codex (`OPENAI_API_KEY`/`CODEX_API_KEY`), cursor-agent (`CURSOR_API_KEY`), and the Gemini family, in Python, Go, and Rust alike; an explicit `RunSpec.env` entry always wins.
 
 ### Call Claude with zero installs
 

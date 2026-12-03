@@ -1,4 +1,4 @@
-//! Run LLM calls through provider CLIs (`claude`, `codex`, `gemini`, `agy`,
+//! Run LLM calls through provider CLIs (`claude`, `codex`, `cursor-agent`, `gemini`, `agy`,
 //! `spawnllm-apple`) or an OpenAI-compatible endpoint.
 //!
 //! This crate is the I/O host over the sans-io [`spawnllm_core`] crate: core owns

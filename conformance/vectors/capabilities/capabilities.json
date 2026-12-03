@@ -7,6 +7,7 @@
       "claude",
       "codex",
       "antigravity",
+      "cursor-agent",
       "gemini",
       "apple"
     ],
@@ -14,6 +15,7 @@
       "claude",
       "codex",
       "antigravity",
+      "cursor-agent",
       "gemini",
       "apple"
     ],
@@ -38,6 +40,9 @@
       "codex": [
         "OPENAI_API_KEY",
         "CODEX_API_KEY"
+      ],
+      "cursor-agent": [
+        "CURSOR_API_KEY"
       ],
       "gemini": [
         "GEMINI_API_KEY",
@@ -82,6 +87,11 @@
         "medium": "gpt-6-luna:medium",
         "small": "gpt-6-luna:low"
       },
+      "cursor-agent": {
+        "large": "claude-opus-5-5-high",
+        "medium": "composer-2.5",
+        "small": "composer-2.5-fast"
+      },
       "gemini": {
         "large": "gemini-3-pro-preview",
         "medium": "gemini-2.5-flash",
@@ -93,6 +103,7 @@
       "apple": "spawnllm-apple",
       "claude": "claude",
       "codex": "codex",
+      "cursor-agent": "cursor-agent",
       "gemini": "gemini"
     },
     "install_hints": {
@@ -100,6 +111,7 @@
       "apple": "swift build -c release --package-path swift/spawnllm-apple",
       "claude": "curl -fsSL https://claude.ai/install.sh | bash",
       "codex": "npm install -g @openai/codex",
+      "cursor-agent": "curl https://cursor.com/install -fsS | bash",
       "gemini": "npm install -g @google/gemini-cli"
     }
   }

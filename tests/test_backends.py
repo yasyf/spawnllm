@@ -22,6 +22,7 @@ from spawnllm import (
     ClaudeSdkBackend,
     CodexCliBackend,
     CodexConfig,
+    CursorAgentCliBackend,
     GeminiCliBackend,
     GeminiConfig,
     LlmBackends,
@@ -642,8 +643,84 @@ class TestModels:
             "large": "gpt-5.5:medium",
         }
 
+    def test_cursor_agent(self) -> None:
+        assert CursorAgentCliBackend().models == {
+            "small": "composer-2.5-fast",
+            "medium": "composer-2.5",
+            "large": "claude-opus-5-5-high",
+        }
+
     def test_openai_endpoint_pins_every_tier(self) -> None:
         assert OpenAiEndpointBackend(ENDPOINT, "m").models == {"small": "m", "medium": "m", "large": "m"}
+
+
+class TestCursorAgentBackend:
+    def test_invocation_default_and_agent_and_schema(self) -> None:
+        backend = CursorAgentCliBackend()
+        inv = backend.invocation(RunSpec(prompt="hi", model="composer-2.5-fast"))
+        assert inv.argv == [
+            "cursor-agent",
+            "--print",
+            "--output-format",
+            "json",
+            "--trust",
+            "--model",
+            "composer-2.5-fast",
+            "--mode",
+            "ask",
+        ]
+        assert inv.stdin == "hi"
+        assert inv.env_unset == ("CURSOR_API_KEY",)
+
+        agent_inv = backend.invocation(RunSpec(prompt="hi", model="composer-2.5", agent=True, api_auth=True))
+        assert agent_inv.argv == [
+            "cursor-agent",
+            "--print",
+            "--output-format",
+            "json",
+            "--trust",
+            "--model",
+            "composer-2.5",
+            "--force",
+        ]
+        assert agent_inv.env_unset == ()
+
+        schema_inv = backend.invocation(RunSpec(prompt="hi", model="composer-2.5-fast", response_model=M))
+        assert "JSON Schema:" in schema_inv.stdin
+
+    def test_execute_text_structured_and_env_stripping(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("CURSOR_API_KEY", "parent-cursor-key")
+        backend = CursorAgentCliBackend()
+        captured: dict[str, object] = {}
+
+        def fake_capture_cli(argv: list[str], **kwargs: object) -> RunResult:
+            captured.update(argv=argv, **kwargs)
+            stdin = str(kwargs.get("input", ""))
+            payload = '{"x": 7}' if "JSON Schema:" in stdin else "hello"
+            return RunResult(
+                json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": payload}),
+                "",
+                0,
+            )
+
+        monkeypatch.setattr(base, "capture_cli", fake_capture_cli)
+
+        res = backend.execute(RunSpec(prompt="hi", model="composer-2.5-fast"))
+        assert res.error is None
+        assert res.result is not None
+        assert res.result.raw == "hello"
+        assert isinstance(captured["env"], dict)
+        assert "CURSOR_API_KEY" not in captured["env"]
+
+        api_res = backend.execute(RunSpec(prompt="hi", model="composer-2.5-fast", api_auth=True))
+        assert api_res.error is None
+        assert isinstance(captured["env"], dict)
+        assert captured["env"]["CURSOR_API_KEY"] == "parent-cursor-key"
+
+        sres = backend.execute(RunSpec(prompt="hi", model="composer-2.5-fast", response_model=M))
+        assert sres.error is None
+        assert sres.result is not None
+        assert sres.result.parsed == M(x=7)
 
 
 class TestRegistry:
@@ -662,7 +739,13 @@ class TestRegistry:
         def absent(self: object, *, timeout: int = 10) -> BackendNotInstalled:
             return BackendNotInstalled(binary=self.binary, install_hint="x")
 
-        for cls in (ClaudeSdkBackend, ClaudeCliBackend, CodexCliBackend, AntigravityCliBackend):
+        for cls in (
+            ClaudeSdkBackend,
+            ClaudeCliBackend,
+            CodexCliBackend,
+            AntigravityCliBackend,
+            CursorAgentCliBackend,
+        ):
             monkeypatch.setattr(cls, "check_status", absent)
         monkeypatch.setattr(GeminiCliBackend, "check_status", lambda self, *, timeout=10: BackendReady(binary="gemini"))
         with pytest.raises(BackendUnavailable):
@@ -692,6 +775,7 @@ class TestRegistry:
             if backend.auto_select_tiers is not None
         }
         assert caps["api_key_vars"]["claude"] == ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]
+        assert caps["api_key_vars"]["cursor-agent"] == ["CURSOR_API_KEY"]
 
 
 def completion(content: str) -> dict[str, object]:

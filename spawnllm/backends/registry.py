@@ -10,6 +10,7 @@ from spawnllm.backends.base import BackendReady, BackendUnavailable, LlmBackend
 from spawnllm.backends.claude import ClaudeCliBackend
 from spawnllm.backends.claude_sdk import ClaudeSdkBackend
 from spawnllm.backends.codex import CodexCliBackend
+from spawnllm.backends.cursor_agent import CursorAgentCliBackend
 from spawnllm.backends.gemini import AntigravityCliBackend, GeminiCliBackend
 
 if TYPE_CHECKING:
@@ -20,6 +21,7 @@ BACKENDS_BY_NAME: dict[str, LlmBackend] = {
     "claude": ClaudeCliBackend(),
     "codex": CodexCliBackend(),
     "antigravity": AntigravityCliBackend(),
+    "cursor-agent": CursorAgentCliBackend(),
     "gemini": GeminiCliBackend(),
     "apple": AppleBackend(),
 }

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Fake cursor-agent CLI for spawnllm integration tests.
+if [ "$1" = "status" ]; then
+	exit 0
+fi
+
+if [ -n "$FAKE_ENV_OUT" ]; then
+	printf 'CURSOR_API_KEY=%s\n' "${CURSOR_API_KEY-<unset>}" >"$FAKE_ENV_OUT"
+fi
+
+prompt="$(cat)"
+case "$prompt" in
+*"JSON Schema:"*)
+	head="${prompt%%
+*}"
+	printf '{"type":"result","subtype":"success","is_error":false,"result":"{\\"echo\\":\\"%s\\"}"}\n' "$head"
+	;;
+*)
+	printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}\n' "$prompt"
+	;;
+esac

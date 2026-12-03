@@ -396,3 +396,27 @@ func TestAppleBackendResolvesFromCapabilities(t *testing.T) {
 		t.Fatalf("apple model = %q, want empty (the device hosts one model)", model)
 	}
 }
+
+func TestCursorAgentBackendResolvesFromCapabilities(t *testing.T) {
+	if backendForProvider(ProviderCursorAgent).Provider() != ProviderCursorAgent {
+		t.Fatal("backendForProvider(cursor-agent) should return the cursor-agent backend")
+	}
+	model, err := modelTier(CursorAgentBackend(), Small)
+	if err != nil {
+		t.Fatalf("modelTier: %v", err)
+	}
+	if model != "composer-2.5-fast" {
+		t.Fatalf("cursor-agent small model = %q, want composer-2.5-fast", model)
+	}
+	caps, err := capabilitiesOnce()
+	if err != nil {
+		t.Fatalf("capabilities: %v", err)
+	}
+	order, err := selectionOrder(caps, "", Large)
+	if err != nil {
+		t.Fatalf("selectionOrder: %v", err)
+	}
+	if !slices.Contains(order, ProviderCursorAgent) {
+		t.Fatalf("cursor-agent missing from selection order: %v", order)
+	}
+}

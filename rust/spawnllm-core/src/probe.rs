@@ -15,6 +15,8 @@ struct AuthProbesInput {
 enum Provider {
     Claude,
     Codex,
+    #[serde(rename = "cursor-agent")]
+    CursorAgent,
     Gemini,
     Antigravity,
     Apple,
@@ -67,6 +69,13 @@ pub(crate) fn dispatch(input: Value) -> OpResult {
             install_hint: Some("npm install -g @openai/codex"),
             probes: vec![Probe::ExecExit0 {
                 argv: vec!["codex", "login", "status"],
+            }],
+        },
+        Provider::CursorAgent => AuthProbes {
+            binary: "cursor-agent",
+            install_hint: Some("curl https://cursor.com/install -fsS | bash"),
+            probes: vec![Probe::ExecExit0 {
+                argv: vec!["cursor-agent", "status"],
             }],
         },
         Provider::Gemini => AuthProbes {

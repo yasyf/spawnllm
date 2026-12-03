@@ -82,6 +82,22 @@ else
 fi
 "#;
 
+const CURSOR_AGENT_FAKE: &str = r#"#!/bin/sh
+if [ "$1" = "status" ]; then exit 0; fi
+if [ -n "$SPAWNLLM_FAKE_ENV_OUT" ]; then printf 'CURSOR_API_KEY=%s\n' "${CURSOR_API_KEY-<unset>}" > "$SPAWNLLM_FAKE_ENV_OUT"; fi
+if [ -n "$SPAWNLLM_FAKE_ARGV_OUT" ]; then printf '%s\n' "$@" > "$SPAWNLLM_FAKE_ARGV_OUT"; fi
+stdin=$(cat)
+if [ -n "$SPAWNLLM_FAKE_STDIN_OUT" ]; then printf '%s' "$stdin" > "$SPAWNLLM_FAKE_STDIN_OUT"; fi
+case "$stdin" in
+  *"JSON Schema:"*)
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"{\\"x\\": 42}"}'
+    ;;
+  *)
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"cursor-agent-hello"}'
+    ;;
+esac
+"#;
+
 const SECURITY_FAKE: &str = r#"#!/bin/sh
 if [ -n "$SPAWNLLM_FAKE_SECURITY_ARGV_OUT" ]; then printf '%s\n' "$@" > "$SPAWNLLM_FAKE_SECURITY_ARGV_OUT"; fi
 if [ "$1" = "find-generic-password" ] && [ "$2" = "-s" ] && [ "$3" = "$SPAWNLLM_FAKE_KEYCHAIN_SERVICE" ] && [ "$4" = "-w" ] && [ $# -eq 4 ]; then
@@ -99,6 +115,7 @@ pub fn fixtures() -> PathBuf {
             std::fs::create_dir_all(&dir).unwrap();
             write_script(&dir, "claude", CLAUDE_FAKE);
             write_script(&dir, "codex", CODEX_FAKE);
+            write_script(&dir, "cursor-agent", CURSOR_AGENT_FAKE);
             write_script(&dir, "security", SECURITY_FAKE);
             let original = std::env::var("PATH").unwrap_or_default();
             // SAFETY: run once, gated by OnceLock, before any test spawns a child.

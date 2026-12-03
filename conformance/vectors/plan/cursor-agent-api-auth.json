@@ -1,0 +1,46 @@
+{
+  "name": "cursor-agent-api-auth",
+  "op": "plan",
+  "input": {
+    "provider": "cursor-agent",
+    "spec": {
+      "prompt": "hi",
+      "model": "composer-2.5-fast",
+      "agent": false,
+      "isolated": true,
+      "timeout": 180,
+      "max_attempts": 5,
+      "api_auth": true,
+      "schema": null,
+      "apple": null,
+      "claude": null,
+      "codex": null,
+      "gemini": null,
+      "openai_endpoint": null
+    },
+    "host": {
+      "platform": "darwin"
+    }
+  },
+  "expected": {
+    "kind": "exec",
+    "argv": [
+      "cursor-agent",
+      "--print",
+      "--output-format",
+      "json",
+      "--trust",
+      "--model",
+      "composer-2.5-fast",
+      "--mode",
+      "ask"
+    ],
+    "stdin": "hi",
+    "files": [],
+    "stdout_to_file": false,
+    "read_result_from": "stdout",
+    "env": {},
+    "env_unset": [],
+    "needs_claude_isolation": false
+  }
+}

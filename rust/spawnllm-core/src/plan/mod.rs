@@ -2,6 +2,7 @@ mod antigravity;
 mod apple;
 mod claude;
 mod codex;
+mod cursor_agent;
 mod gemini;
 mod openai;
 
@@ -16,6 +17,8 @@ use crate::{OpError, OpResult, from_input};
 enum Provider {
     Claude,
     Codex,
+    #[serde(rename = "cursor-agent")]
+    CursorAgent,
     Gemini,
     Antigravity,
     Apple,
@@ -32,6 +35,7 @@ fn plan(input: PlanInput) -> InvocationPlan {
     match input.provider {
         Provider::Claude => claude::plan(&input.spec),
         Provider::Codex => codex::plan(&input.spec),
+        Provider::CursorAgent => cursor_agent::plan(&input.spec),
         Provider::Gemini => gemini::plan(&input.spec),
         Provider::Antigravity => antigravity::plan(&input.spec),
         Provider::Apple => apple::plan(&input.spec),

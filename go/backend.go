@@ -21,6 +21,7 @@ type Provider string
 const (
 	ProviderClaude         Provider = "claude"
 	ProviderCodex          Provider = "codex"
+	ProviderCursorAgent    Provider = "cursor-agent"
 	ProviderGemini         Provider = "gemini"
 	ProviderAntigravity    Provider = "antigravity"
 	ProviderApple          Provider = "apple"
@@ -58,8 +59,8 @@ type BackendStatus struct {
 func (s BackendStatus) Ready() bool { return s.State == BackendReady }
 
 // Backend executes a RunSpec against one provider. The set is sealed to this
-// package's constructors: ClaudeBackend, CodexBackend, GeminiBackend,
-// AntigravityBackend, AppleBackend, and OpenAIEndpoint.
+// package's constructors: ClaudeBackend, CodexBackend, CursorAgentBackend,
+// GeminiBackend, AntigravityBackend, AppleBackend, and OpenAIEndpoint.
 type Backend interface {
 	Provider() Provider
 	CheckStatus(ctx context.Context) BackendStatus
@@ -108,6 +109,9 @@ func ClaudeBackend() Backend { return &cliBackend{provider: ProviderClaude} }
 
 // CodexBackend returns a backend for the OpenAI codex CLI.
 func CodexBackend() Backend { return &cliBackend{provider: ProviderCodex} }
+
+// CursorAgentBackend returns a backend for Cursor's cursor-agent CLI.
+func CursorAgentBackend() Backend { return &cliBackend{provider: ProviderCursorAgent} }
 
 // GeminiBackend returns a backend for Google's gemini CLI. It is never
 // auto-selected; reach it only by passing it explicitly.
@@ -165,6 +169,8 @@ func backendForProvider(p Provider) Backend {
 		return ClaudeBackend()
 	case ProviderCodex:
 		return CodexBackend()
+	case ProviderCursorAgent:
+		return CursorAgentBackend()
 	case ProviderGemini:
 		return GeminiBackend()
 	case ProviderAntigravity:
