@@ -3,16 +3,16 @@
   "schema": 1,
   "name": "spawnllm-apple",
   "kind": "release-binary",
-  "version": {"static": "0.17.10"},
+  "version": {"static": "0.18.0"},
   "platforms": {
     "macos-aarch64": {
-      "size": 89502,
+      "size": 89501,
       "hash": "sha256",
-      "digest": "25a3023a23c6d8b61dfcaafd8ca333fee04f11202e648050098ba3b32bd46c4c",
+      "digest": "d31f4bc4cf2a75fa230f939d4b5d6217f43458560b26bb3128815a219fceb8ae",
       "format": "tar.gz",
       "path": "spawnllm-apple",
       "providers": [
-        {"type": "github-release", "repo": "yasyf/spawnllm", "tag": "v0.17.10", "name": "spawnllm-apple_0.17.10_darwin_arm64.tar.gz"}
+        {"type": "github-release", "repo": "yasyf/spawnllm", "tag": "v0.18.0", "name": "spawnllm-apple_0.18.0_darwin_arm64.tar.gz"}
       ]
     }
   }
