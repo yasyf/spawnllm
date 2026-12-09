@@ -113,6 +113,7 @@ jobs:
           name: dist-macos
           path: dist/*.whl
           if-no-files-found: error
+          retention-days: 7
 
       - name: Publish the sidecar to the release
         env:
