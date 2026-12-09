@@ -58,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   p50 and 1.15s at p95. The Rust `OpenAiEndpoint` struct gains a public
   field, so a struct literal that names every field must add it.
 
+### Changed
+- **Python's `decide` reads the Keychain key once per process.** `api_key`
+  keeps the key it read from the Keychain, so a long-lived process such as a
+  hook worker no longer spends a `security` call, about 17 ms, on every
+  decision. A 401 or 403 from the provider drops the kept key, and the next
+  call reads the Keychain again; `spawnllm key set` replaces it in the
+  process that ran it. The environment variable still wins over both.
+
 ### Fixed
 - **The Go module runs in binaries signed with the hardened runtime.** It
   runs the core under wazero's interpreter rather than its compiler, which

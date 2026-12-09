@@ -96,6 +96,11 @@ OPENAI_REFUSAL = {
 type Reply = httpx.Response | httpx.TransportError
 
 
+@pytest.fixture(autouse=True)
+def fresh_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(module, "KEYS", {})
+
+
 def serve(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> list[httpx.Request]:
     seen: list[httpx.Request] = []
     pending = list(replies)
@@ -341,3 +346,52 @@ def test_key_set_refuses_a_key_that_could_break_the_security_command(monkeypatch
 
     assert isinstance(result.exception, ValueError)
     assert calls == []
+
+
+def test_the_keychain_is_read_once_per_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    calls = security(monkeypatch, 0, "from-keychain\n")
+
+    assert [module.api_key(JEV), module.api_key(JEV)] == ["from-keychain", "from-keychain"]
+    assert len(calls) == 1
+
+
+def test_a_rejected_key_is_read_again_from_the_keychain(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    calls = security(monkeypatch, 0, "rotated\n")
+    module.KEYS["jev"] = "stale"
+    seen = serve(monkeypatch, httpx.Response(401, text="Incorrect API key provided"))
+
+    with pytest.raises(DecideError):
+        decide_sync(STATE, QUESTIONS)
+
+    assert seen[0].headers["authorization"] == "Bearer stale"
+    assert module.api_key(JEV) == "rotated"
+    assert len(calls) == 1
+
+
+def test_a_failure_other_than_the_key_keeps_the_read_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    calls = security(monkeypatch, 0, "rotated\n")
+    module.KEYS["jev"] = "kept"
+    serve(monkeypatch, httpx.Response(400, text="bad request"))
+
+    with pytest.raises(DecideError):
+        decide_sync(STATE, QUESTIONS)
+
+    assert module.api_key(JEV) == "kept"
+    assert calls == []
+
+
+def test_key_set_replaces_the_read_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    module.KEYS["jev"] = "old"
+    calls = security(monkeypatch, 0)
+
+    result = CliRunner().invoke(main, ["key", "set", "jev"], input="ts_live-New.1\n")
+
+    assert result.exit_code == 0, result.output
+    assert module.api_key(JEV) == "ts_live-New.1"
+    assert len(calls) == 1
