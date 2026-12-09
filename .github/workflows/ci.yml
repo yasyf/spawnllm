@@ -11,7 +11,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On a push to main, decide what is left to grade. run=false: a merged PR
+  # whose head has this exact tree passed CI, so the jobs PR CI also runs are
+  # skipped. macos=false: every file the push changed is a doc or guide file,
+  # so the macOS legs (which PR CI never runs) are skipped too. Any lookup that
+  # fails falls through to running everything.
+  gate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      macos: ${{ steps.check.outputs.macos }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)" &&
+            heads="$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha')"; then
+            for head in $heads; do
+              head_tree="$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" || continue
+              [ "$head_tree" = "$tree" ] || continue
+              passed="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success&per_page=1" --jq .total_count)" || continue
+              if [ "${passed:-0}" -gt 0 ]; then
+                echo "$SHA has the tree of PR head $head, whose CI passed; skipping the rerun"
+                run=false
+                break
+              fi
+            done
+          fi
+          [ "$run" = false ] || echo "$SHA has no passing PR run at its tree; running the suite"
+          macos=true
+          if [ -n "${BEFORE//0/}" ] &&
+            files="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq 'if (.files | length) >= 300 then error("too many files") else .files[] | .filename, (.previous_filename // empty) end')" &&
+            [ -n "$files" ]; then
+            macos=false
+            while IFS= read -r file; do
+              case "$file" in
+                AGENTS.md | CLAUDE.md | README.md | */AGENTS.md | */CLAUDE.md | .claude/* | docs/* | great-docs.yml | \
+                  .github/workflows/guides.yml | .github/workflows/docs.yml | .github/workflows/cc-notes.yml) ;;
+                *) macos=true; echo "$file changed; running the macOS legs"; break ;;
+              esac
+            done <<<"$files"
+          fi
+          [ "$macos" = true ] || echo "$BEFORE..$SHA changes only docs and guide files; skipping the macOS legs"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
   blob:
+    needs: gate
+    if: ${{ !cancelled() && (needs.gate.outputs.run != 'false' || needs.gate.outputs.macos != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -38,7 +96,8 @@ jobs:
           retention-days: 3
 
   test:
-    needs: blob
+    needs: [gate, blob]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -147,8 +206,8 @@ jobs:
           .wheel-smoke/bin/spawnllm --help
 
   macos:
-    needs: blob
-    if: github.event_name != 'pull_request'
+    needs: [gate, blob]
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.gate.outputs.macos != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -242,7 +301,8 @@ jobs:
         run: cargo test --workspace
 
   swift:
-    if: github.event_name != 'pull_request'
+    needs: gate
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.gate.outputs.macos != 'false' }}
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -292,6 +352,8 @@ jobs:
           PY
 
   descriptor:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -315,7 +377,8 @@ jobs:
         run: bash scripts/sync_descriptor.sh --check
 
   go:
-    needs: blob
+    needs: [gate, blob]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -347,7 +410,8 @@ jobs:
         run: go build ./...
 
   go-lint:
-    needs: blob
+    needs: [gate, blob]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -371,6 +435,8 @@ jobs:
           working-directory: go
 
   rust:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -401,7 +467,8 @@ jobs:
         run: cargo test -p spawnllm --no-default-features
 
   vuln:
-    needs: blob
+    needs: [gate, blob]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
