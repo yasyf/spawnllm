@@ -53,6 +53,7 @@ DEFAULT_TIMEOUT = 10.0
 
 CLIENT_LOCK = threading.Lock()
 CLIENT: httpx.Client | None = None
+KEYS: dict[TDecideProvider, str] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,13 +227,14 @@ def api_key(provider: Provider, *, timeout: float = DEFAULT_TIMEOUT) -> str:
     """Return the provider's API key from its environment variable, else from the macOS Keychain.
 
     Jev reads `TYPESAFE_API_KEY` and OpenAI reads `OPENAI_API_KEY`; on macOS an unset variable falls
-    through to the Keychain item `store_key` wrote, read when the call is made.
+    through to the Keychain item `store_key` wrote. The Keychain is read once per process and read again
+    after the provider rejects the key with HTTP 401 or 403.
 
     Raises:
         DecideKeyMissing: When neither source holds a key.
         TimeoutError: When the Keychain read outlasts `timeout`.
     """
-    if key := os.environ.get(KEY_ENV[provider.name]):
+    if key := os.environ.get(KEY_ENV[provider.name]) or KEYS.get(provider.name):
         return key
     service, account = keychain_item(provider.name)
     if sys.platform == "darwin":
@@ -247,7 +249,8 @@ def api_key(provider: Provider, *, timeout: float = DEFAULT_TIMEOUT) -> str:
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError(f"the Keychain read for the {provider.name} key outlasted {timeout:g}s") from exc
         if found.returncode == 0:
-            return found.stdout.strip()
+            KEYS[provider.name] = found.stdout.strip()
+            return KEYS[provider.name]
     raise DecideKeyMissing(
         f"no {provider.name} API key: set {KEY_ENV[provider.name]} or run `spawnllm key set {provider.name}`"
     )
@@ -272,6 +275,7 @@ def store_key(provider: Provider, key: str) -> None:
         text=True,
         check=True,
     )
+    KEYS[provider.name] = key
 
 
 def sync_client() -> httpx.Client:
@@ -400,6 +404,9 @@ class Call:
                 raise TimeoutError(
                     f"no {self.provider.name} decision within {self.timeout:g}s; the last try got {last}"
                 )
+            case {"kind": "failed", "status": 401 | 403 as status, "message": message}:
+                KEYS.pop(self.provider.name, None)
+                raise DecideError(status, message)
             case {"kind": "failed", "status": status, "message": message}:
                 raise DecideError(status, message)
         raise ValueError(f"the core resolved an unknown outcome: {resolved}")
