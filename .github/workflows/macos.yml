@@ -1,0 +1,209 @@
+name: macOS
+
+on:
+  workflow_call:
+    inputs:
+      skip-if-passed:
+        type: boolean
+        default: true
+  schedule:
+    - cron: "23 10 * * 1"
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'macos' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  gate:
+    if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.skip-if-passed == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          run=true
+          if tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"; then
+            for spec in "macos.yml:schedule:5" "macos.yml:workflow_dispatch:5" "macos.yml:pull_request:20" "release.yml:push:10"; do
+              IFS=: read -r wf ev limit <<<"$spec"
+              runs="$(gh api "repos/$REPO/actions/workflows/$wf/runs?event=$ev&status=success&per_page=$limit" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')" || continue
+              while read -r run_id head; do
+                [ -n "$run_id" ] || continue
+                if [ "$head" != "$SHA" ]; then
+                  head_tree="$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" || continue
+                  [ "$head_tree" = "$tree" ] || continue
+                fi
+                passed="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" --jq '([.jobs[] | select((.name == "macos" or (.name | endswith(" / macos"))) and .conclusion == "success")] | length) > 0 and ([.jobs[] | select((.name == "swift" or (.name | endswith(" / swift"))) and .conclusion == "success")] | length) > 0')" || continue
+                if [ "$passed" = "true" ]; then
+                  echo "$SHA tree $tree already passed macOS and Swift checks in $wf run $run_id; skipping"
+                  run=false
+                  break 2
+                fi
+              done <<<"$runs"
+            done
+          fi
+          [ "$run" = false ] || echo "$SHA has no passing macOS run at its tree; running"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: gate
+    if: >-
+      ${{ !cancelled() && (
+        (needs.gate.result == 'success' && needs.gate.outputs.run == 'true')
+        || (github.event_name == 'workflow_dispatch' && inputs.skip-if-passed != true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+        || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'macos') && (github.event.action != 'labeled' || github.event.label.name == 'macos'))
+      ) }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          targets: wasm32-wasip1
+
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          workspaces: rust
+
+      - name: Resolve the core wasm blob
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build_wasm.sh
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          cache-dependency-glob: uv.lock
+
+      - name: Sync (dev)
+        run: uv sync --extra dev
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bdc032fc221459b7b828219c469befbc18ecdd73
+          path: .ci-plan-baseline
+
+      - name: Immutable duplicate planning and exact invocation parity
+        run: |
+          test "$(git -C .ci-plan-baseline rev-parse HEAD)" = bdc032fc221459b7b828219c469befbc18ecdd73
+          cp tests/test_cli_plan_reuse.py .ci-plan-baseline/tests/test_cli_plan_reuse.py
+          cp spawnllm/_core/spawnllm_core.wasm .ci-plan-baseline/spawnllm/_core/spawnllm_core.wasm
+          mkdir -p "$RUNNER_TEMP/plan-old" "$RUNNER_TEMP/plan-new"
+          cd .ci-plan-baseline
+          if SPAWNLLM_EXPECTED_SOURCE="$PWD" SPAWNLLM_PLAN_OBSERVATIONS="$RUNNER_TEMP/plan-old" PYTHONPATH="$PWD" uv run --project "$GITHUB_WORKSPACE" --no-sync python -m pytest tests/test_cli_plan_reuse.py -q -s -k test_one_expensive_plan_per_attempt > "$RUNNER_TEMP/plan-old.log" 2>&1; then
+            cat "$RUNNER_TEMP/plan-old.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/plan-old.log"
+          test "$(grep -Fc 'FAILED tests/test_cli_plan_reuse.py::test_one_expensive_plan_per_attempt[' "$RUNNER_TEMP/plan-old.log")" = 8
+          test "$(grep -c 'PLAN_COUNTS .* plans=64 schemas=64 attempts=32$' "$RUNNER_TEMP/plan-old.log")" = 8
+          grep -F 'duplicate expensive planning: actual=64 expected=32' "$RUNNER_TEMP/plan-old.log"
+          cd "$GITHUB_WORKSPACE"
+          SPAWNLLM_EXPECTED_SOURCE="$PWD" SPAWNLLM_PLAN_OBSERVATIONS="$RUNNER_TEMP/plan-new" uv run --no-sync python -m pytest tests/test_cli_plan_reuse.py -q -s
+          python - <<'PY_COMPARE'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          old = {p.name: p.read_bytes() for p in (root / "plan-old").glob("*.json")}
+          new = {p.name: p.read_bytes() for p in (root / "plan-new").glob("*.json")}
+          assert len(old) == len(new) == 8, (old.keys(), new.keys())
+          assert old == new
+          print("PLAN_PARITY old=new:8 cases x32 attempts, args/env/files/output/isolation counts exact")
+          PY_COMPARE
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: cli-plan-macos-3.14
+          path: |
+            ${{ runner.temp }}/plan-old.log
+            ${{ runner.temp }}/plan-old/*.json
+            ${{ runner.temp }}/plan-new/*.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Test (pytest)
+        run: uv run pytest
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go/go.mod
+          cache: true
+
+      - name: Test (Go)
+        working-directory: go
+        run: go test -count=1 ./...
+
+      - name: Test (Rust)
+        working-directory: rust
+        run: cargo test --workspace
+
+  swift:
+    needs: gate
+    if: >-
+      ${{ !cancelled() && (
+        (needs.gate.result == 'success' && needs.gate.outputs.run == 'true')
+        || (github.event_name == 'workflow_dispatch' && inputs.skip-if-passed != true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+        || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'macos') && (github.event.action != 'labeled' || github.event.label.name == 'macos'))
+      ) }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Pin Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.5.app
+
+      - name: Test the Apple sidecar
+        run: swift test --package-path swift/spawnllm-apple
+
+      - name: Build the Apple sidecar
+        run: swift build -c release --package-path swift/spawnllm-apple
+
+      - name: Every request the core plans decodes in the sidecar
+        run: |
+          python3 - <<'PY'
+          import glob, json, subprocess
+
+          binary = "swift/spawnllm-apple/.build/release/spawnllm-apple"
+          malformed = "the request on stdin could not be decoded into a sidecar request"
+          vectors = sorted(glob.glob("conformance/vectors/plan/apple-*.json"))
+          assert vectors, "no apple plan vectors to replay"
+
+          for path in vectors:
+              stdin = json.load(open(path))["expected"]["stdin"]
+              done = subprocess.run([binary], input=stdin, capture_output=True, text=True)
+              print(f"{path}: exit={done.returncode} {done.stdout.strip()}")
+              assert done.returncode == 0, (path, done.returncode, done.stderr)
+              reply = json.loads(done.stdout)
+              assert reply["status"] in {"ok", "error"}, (path, reply)
+              assert reply.get("message") != malformed, (path, reply)
+          PY
+
+      - name: Probe reports a specific verdict
+        run: |
+          OUT="$(swift/spawnllm-apple/.build/release/spawnllm-apple --probe)" && CODE=0 || CODE=$?
+          printf 'probe exit=%s stdout=%s\n' "$CODE" "$OUT"
+          python3 - "$CODE" "$OUT" <<'PY'
+          import sys, json
+          code, probe = int(sys.argv[1]), json.loads(sys.argv[2])
+          assert probe.keys() <= {"available", "reason"}, probe
+          assert isinstance(probe["available"], bool), probe
+          assert (code == 0) == probe["available"], (code, probe)
+          if not probe["available"]:
+              assert isinstance(probe["reason"], str) and probe["reason"].strip(), probe
+          PY

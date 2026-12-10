@@ -63,8 +63,15 @@ jobs:
       python-version: "3.14"
       pre-build: rustup target add wasm32-wasip1 && bash scripts/build_wasm.sh
 
-  macos-wheel:
+  macos:
     needs: [blob]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/macos.yml
+
+  macos-wheel:
+    needs: [blob, macos]
     runs-on: macos-26
     timeout-minutes: 30
     permissions:

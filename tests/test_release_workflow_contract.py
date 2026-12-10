@@ -25,13 +25,13 @@ def jobs(name: str) -> dict[str, str]:
     return {job: body[start:end] for (job, start), end in zip(starts, bounds, strict=True)}
 
 
-@pytest.mark.parametrize("name", ["release.yml", "ci.yml"], ids=["release", "ci"])
+@pytest.mark.parametrize("name", ["release.yml", "ci.yml", "macos.yml"], ids=["release", "ci", "macos"])
 def test_every_action_is_sha_pinned(name: str) -> None:
     unpinned = {
         f"{job}: {ref}"
         for job, body in jobs(name).items()
         for ref in USES.findall(body)
-        if not SHA_PINNED.fullmatch(ref)
+        if not ref.startswith("./") and not SHA_PINNED.fullmatch(ref)
     }
 
     assert unpinned == set(), f"{name} runs unpinned actions — no exemption exists, not even for yasyf/*"
