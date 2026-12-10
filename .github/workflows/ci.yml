@@ -65,10 +65,13 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      blob: ${{ steps.upload-blob.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+      - id: rust-toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
         with:
           targets: wasm32-wasip1
           components: rustfmt,clippy
@@ -85,12 +88,13 @@ jobs:
 
       - id: resolve-blob
         name: Resolve the core wasm blob
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build_wasm.sh
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - id: upload-blob
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: ${{ !cancelled() && steps.resolve-blob.outcome == 'success' }}
         with:
           name: core-blob
@@ -99,22 +103,22 @@ jobs:
           retention-days: 3
 
       - name: Format check
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
         working-directory: rust
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
         working-directory: rust
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Test (all features)
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
         working-directory: rust
         run: cargo test --workspace --all-features
 
       - name: Test (spawnllm, no default features)
-        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
         working-directory: rust
         run: cargo test -p spawnllm --no-default-features
 
@@ -136,7 +140,7 @@ jobs:
 
   test:
     needs: [gate, blob]
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.outputs.blob == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -246,7 +250,7 @@ jobs:
 
   go:
     needs: [gate, blob]
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.outputs.blob == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
