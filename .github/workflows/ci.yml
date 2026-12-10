@@ -64,29 +64,75 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
         with:
           targets: wasm32-wasip1
+          components: rustfmt,clippy
 
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: rust
 
-      - name: Resolve the core wasm blob
+      - id: setup-go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go/go.mod
+          cache: true
+
+      - id: resolve-blob
+        name: Resolve the core wasm blob
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build_wasm.sh
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: ${{ !cancelled() && steps.resolve-blob.outcome == 'success' }}
         with:
           name: core-blob
           path: go/internal/core/spawnllm_core.wasm
           if-no-files-found: error
           retention-days: 3
+
+      - name: Format check
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        working-directory: rust
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test (all features)
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        working-directory: rust
+        run: cargo test --workspace --all-features
+
+      - name: Test (spawnllm, no default features)
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        working-directory: rust
+        run: cargo test -p spawnllm --no-default-features
+
+      - id: install-binrun
+        name: Install binrun
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        run: go install github.com/yasyf/binrun/cmd/binrun@v0.2.0
+
+      - name: Descriptor parses and is runnable
+        if: ${{ !cancelled() && steps.install-binrun.outcome == 'success' }}
+        run: |
+          test -x descriptor/spawnllm-apple.binrun
+          head -1 descriptor/spawnllm-apple.binrun | grep -qx '#!/usr/bin/env binrun'
+          binrun -- parse descriptor/spawnllm-apple.binrun
+
+      - name: Host copies match the descriptor
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
+        run: bash scripts/sync_descriptor.sh --check
 
   test:
     needs: [gate, blob]
@@ -198,36 +244,11 @@ jobs:
           uv pip install --python .wheel-smoke/bin/python dist/*.whl
           .wheel-smoke/bin/spawnllm --help
 
-  descriptor:
-    needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go/go.mod
-          cache: true
-
-      - name: Install binrun
-        run: go install github.com/yasyf/binrun/cmd/binrun@v0.2.0
-
-      - name: Descriptor parses and is runnable
-        run: |
-          test -x descriptor/spawnllm-apple.binrun
-          head -1 descriptor/spawnllm-apple.binrun | grep -qx '#!/usr/bin/env binrun'
-          binrun -- parse descriptor/spawnllm-apple.binrun
-
-      - name: Host copies match the descriptor
-        run: bash scripts/sync_descriptor.sh --check
-
   go:
     needs: [gate, blob]
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -237,102 +258,38 @@ jobs:
           name: core-blob
           path: go/internal/core
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - id: setup-go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go/go.mod
           cache: true
 
       - name: Vet
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         working-directory: go
         run: go vet ./...
 
       - name: Test (race)
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         working-directory: go
         run: go test -race -count=1 ./...
 
       - name: Build (cgo-free)
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         working-directory: go
         env:
           CGO_ENABLED: "0"
         run: go build ./...
 
-  go-lint:
-    needs: [gate, blob]
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Download core blob
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: core-blob
-          path: go/internal/core
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go/go.mod
-          cache: true
-
       - name: golangci-lint
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: latest
           working-directory: go
 
-  rust:
-    needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
-        with:
-          components: rustfmt,clippy
-
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-        with:
-          workspaces: rust
-
-      - name: Format check
-        working-directory: rust
-        run: cargo fmt --all -- --check
-
-      - name: Clippy
-        working-directory: rust
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-
-      - name: Test (all features)
-        working-directory: rust
-        run: cargo test --workspace --all-features
-
-      - name: Test (spawnllm, no default features)
-        working-directory: rust
-        run: cargo test -p spawnllm --no-default-features
-
-  vuln:
-    needs: [gate, blob]
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.blob.result == 'success' || needs.blob.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Download core blob
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: core-blob
-          path: go/internal/core
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go/go.mod
-          cache: true
-
       - name: govulncheck
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
         working-directory: go
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
