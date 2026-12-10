@@ -36,7 +36,7 @@ jobs:
             run=false
             while IFS= read -r file; do
               case "$file" in
-                AGENTS.md | CLAUDE.md | README.md | CHANGELOG.md | */AGENTS.md | */CLAUDE.md | .claude/* | docs/* | great-docs.yml | \
+                AGENTS.md | CLAUDE.md | README.md | */AGENTS.md | */CLAUDE.md | .claude/* | docs/* | great-docs.yml | \
                   .github/workflows/guides.yml | .github/workflows/docs.yml | .github/workflows/cc-notes.yml) ;;
                 *) run=true; echo "$file changed; checking PR history"; break ;;
               esac
