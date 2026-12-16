@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -177,13 +179,104 @@ func TestCodexServiceTierDefault(t *testing.T) {
 	if cs.Codex.ServiceTier != nil {
 		t.Fatalf("empty service tier = %v, want nil", *cs.Codex.ServiceTier)
 	}
-	_, plan, _, err := corePlan(ProviderCodex, cs)
+	_, plan, _, err := corePlan(ProviderCodex, cs, nil)
 	if err != nil {
 		t.Fatalf("corePlan: %v", err)
 	}
 	for _, arg := range plan.Argv {
 		if strings.Contains(arg, "service_tier") {
 			t.Fatalf("empty service tier emitted flag in argv: %v", plan.Argv)
+		}
+	}
+}
+
+func TestParseCodexMCPServers(t *testing.T) {
+	toml := `
+# [mcp_servers.commented]
+instructions = """
+[mcp_servers.fake_multiline]
+command = "nope"
+"""
+mcp_servers.top_level.command = "/bin/true"
+
+[mcp_servers.node_repl]
+command = "/Applications/Codex.app/Contents/Resources/cua_node/bin/node_repl"
+
+[mcp_servers.node_repl.env]
+CODEX_HOME = "/Users/example/.codex"
+
+[mcp_servers.computer-use] # trailing comment
+enabled = false
+
+[mcp_servers."quoted-server"]
+command = "echo"
+
+[mcp_servers]
+inline_table = { command = "npx" }
+dotted_child.url = "https://example.com"
+
+[plugins."computer-use@openai-bundled"]
+enabled = true
+`
+	got := parseCodexMCPServers(toml)
+	want := []string{"computer-use", "dotted_child", "inline_table", "node_repl", "quoted-server", "top_level"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("parseCodexMCPServers = %v, want %v", got, want)
+	}
+}
+
+func TestCodexMCPOffHostPlan(t *testing.T) {
+	dir := t.TempDir()
+	cfg := "[mcp_servers.node_repl]\ncommand = \"node_repl\"\n\n[mcp_servers.computer-use]\ncommand = \"cua\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o600); err != nil {
+		t.Fatalf("write config.toml: %v", err)
+	}
+	env := map[string]string{"CODEX_HOME": dir}
+
+	_, plan, _, err := corePlan(ProviderCodex, RunSpec{Prompt: "hi", Model: "gpt-5.5", UseHostConfig: true}.core(), env)
+	if err != nil {
+		t.Fatalf("corePlan non-isolated: %v", err)
+	}
+	if slices.Contains(plan.Argv, "features.mcp_servers=false") {
+		t.Fatalf("argv kept dead features.mcp_servers=false: %v", plan.Argv)
+	}
+	for _, want := range []string{
+		"plugins",
+		"apps",
+		"notify=[]",
+		"mcp_servers.computer-use.enabled=false",
+		"mcp_servers.node_repl.enabled=false",
+	} {
+		if !slices.Contains(plan.Argv, want) {
+			t.Fatalf("non-isolated argv missing %q: %v", want, plan.Argv)
+		}
+	}
+
+	_, isolated, _, err := corePlan(ProviderCodex, RunSpec{Prompt: "hi", Model: "gpt-5.5"}.core(), env)
+	if err != nil {
+		t.Fatalf("corePlan isolated: %v", err)
+	}
+	for _, arg := range isolated.Argv {
+		if strings.HasPrefix(arg, "mcp_servers.") {
+			t.Fatalf("isolated argv emitted per-server override %q: %v", arg, isolated.Argv)
+		}
+	}
+
+	for _, spec := range []RunSpec{
+		{Prompt: "hi", Model: "gpt-5.5", UseHostConfig: true, Providers: ProviderConfigs{Codex: &CodexConfig{EnableMCP: true}}},
+		{Prompt: "hi", Model: "gpt-5.5", UseHostConfig: true, Agent: true},
+	} {
+		_, kept, _, err := corePlan(ProviderCodex, spec.core(), env)
+		if err != nil {
+			t.Fatalf("corePlan opt-out: %v", err)
+		}
+		if slices.Contains(kept.Argv, "--disable") || slices.Contains(kept.Argv, "notify=[]") {
+			t.Fatalf("opt-out argv unexpectedly disabled MCP/plugins: %v", kept.Argv)
+		}
+		for _, arg := range kept.Argv {
+			if strings.HasPrefix(arg, "mcp_servers.") {
+				t.Fatalf("opt-out argv unexpectedly disabled server %q: %v", arg, kept.Argv)
+			}
 		}
 	}
 }
@@ -346,7 +439,7 @@ func TestAppleConfigDefaultsAndPlan(t *testing.T) {
 	if cs.Apple.Sampling != nil {
 		t.Fatalf("zero Sampling = %v, want nil", *cs.Apple.Sampling)
 	}
-	_, plan, _, err := corePlan(ProviderApple, cs)
+	_, plan, _, err := corePlan(ProviderApple, cs, nil)
 	if err != nil {
 		t.Fatalf("corePlan: %v", err)
 	}
@@ -372,7 +465,7 @@ func TestAppleConfigKnobsReachThePlan(t *testing.T) {
 			SamplingSeed: 7,
 		}},
 	}.core()
-	_, plan, _, err := corePlan(ProviderApple, cs)
+	_, plan, _, err := corePlan(ProviderApple, cs, nil)
 	if err != nil {
 		t.Fatalf("corePlan: %v", err)
 	}
