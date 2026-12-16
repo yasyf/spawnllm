@@ -334,9 +334,13 @@ class LlmBackend(ABC):
             return deepcopy(pending.value)
         return self._core_plan(spec)
 
+    def plan_host(self, spec: RunSpec) -> dict[str, Any]:
+        """Return the host facts passed into the core `plan` op for `spec`."""
+        return {"platform": sys.platform}
+
     def _core_plan(self, spec: RunSpec) -> dict[str, Any]:
         return _core.dispatch(
-            "plan", {"host": {"platform": sys.platform}, "provider": self.provider, "spec": self.wire_spec(spec)}
+            "plan", {"host": self.plan_host(spec), "provider": self.provider, "spec": self.wire_spec(spec)}
         )
 
     def to_response(self, raw: str, *, returncode: int, stderr: str, spec: RunSpec) -> Response:
