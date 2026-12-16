@@ -77,13 +77,17 @@ fn gemini() -> GeminiConfig {
 }
 
 fn plan_case(name: &str, provider: &'static str, spec: RunSpec) -> Case {
+    plan_case_with_host(name, provider, spec, json!({"platform": "darwin"}))
+}
+
+fn plan_case_with_host(name: &str, provider: &'static str, spec: RunSpec, host: Value) -> Case {
     Case {
         op: "plan",
         name: name.to_owned(),
         input: json!({
             "provider": provider,
             "spec": serde_json::to_value(&spec).unwrap(),
-            "host": {"platform": "darwin"},
+            "host": host,
         }),
     }
 }
@@ -363,6 +367,43 @@ fn plan_cases() -> Vec<Case> {
                 isolated: false,
                 ..spec("hi", "gpt-5.5")
             },
+        ),
+        plan_case_with_host(
+            "codex-isolated-false-mcp-servers",
+            "codex",
+            RunSpec {
+                isolated: false,
+                ..spec("hi", "gpt-5.5")
+            },
+            json!({
+                "platform": "darwin",
+                "codex_mcp_servers": ["slack", "node_repl", "computer-use", "node_repl"],
+            }),
+        ),
+        plan_case_with_host(
+            "codex-isolated-true-ignores-mcp-servers",
+            "codex",
+            spec("hi", "gpt-5.5"),
+            json!({
+                "platform": "darwin",
+                "codex_mcp_servers": ["node_repl"],
+            }),
+        ),
+        plan_case_with_host(
+            "codex-enable-mcp-isolated-false",
+            "codex",
+            RunSpec {
+                isolated: false,
+                codex: Some(CodexConfig {
+                    enable_mcp: true,
+                    ..codex()
+                }),
+                ..spec("hi", "gpt-5.5")
+            },
+            json!({
+                "platform": "darwin",
+                "codex_mcp_servers": ["node_repl"],
+            }),
         ),
         plan_case(
             "codex-agent",

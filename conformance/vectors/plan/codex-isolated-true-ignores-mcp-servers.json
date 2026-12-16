@@ -1,0 +1,72 @@
+{
+  "name": "codex-isolated-true-ignores-mcp-servers",
+  "op": "plan",
+  "input": {
+    "provider": "codex",
+    "spec": {
+      "prompt": "hi",
+      "model": "gpt-5.5",
+      "agent": false,
+      "isolated": true,
+      "timeout": 180,
+      "max_attempts": 5,
+      "api_auth": false,
+      "schema": null,
+      "apple": null,
+      "claude": null,
+      "codex": null,
+      "gemini": null,
+      "openai_endpoint": null
+    },
+    "host": {
+      "platform": "darwin",
+      "codex_mcp_servers": [
+        "node_repl"
+      ]
+    }
+  },
+  "expected": {
+    "kind": "exec",
+    "argv": [
+      "codex",
+      "exec",
+      "--ephemeral",
+      "--sandbox",
+      "read-only",
+      "--skip-git-repo-check",
+      "--color",
+      "never",
+      "--model",
+      "gpt-5.5",
+      "-c",
+      "service_tier=fast",
+      "--ignore-user-config",
+      "-c",
+      "features.hooks=false",
+      "--disable",
+      "plugins",
+      "--disable",
+      "apps",
+      "-c",
+      "notify=[]",
+      "-o",
+      "${file:result}"
+    ],
+    "stdin": "hi",
+    "files": [
+      {
+        "id": "result",
+        "suffix": ".json",
+        "content": null
+      }
+    ],
+    "stdout_to_file": false,
+    "read_result_from": "file:result",
+    "env": {},
+    "env_unset": [
+      "OPENAI_API_KEY",
+      "CODEX_API_KEY"
+    ],
+    "needs_claude_isolation": false
+  }
+}

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use serde_json::{Map, Value};
@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 use crate::auth::CODEX_API_KEY_VARS;
 use crate::wire::{ExecPlan, FileId, InvocationPlan, PlanFile, ReadResultFrom, RunSpec};
 
-pub(super) fn plan(spec: &RunSpec) -> InvocationPlan {
+use super::PlanHost;
+
+pub(super) fn plan(spec: &RunSpec, host: &PlanHost) -> InvocationPlan {
     let config = spec.codex.as_ref();
     let (model, effort) = spec
         .model
@@ -61,7 +63,24 @@ pub(super) fn plan(spec: &RunSpec) -> InvocationPlan {
             push_config(&mut argv, "features.hooks=false".into());
         }
         if !config.is_some_and(|config| config.enable_mcp) {
-            push_config(&mut argv, "features.mcp_servers=false".into());
+            argv.extend([
+                "--disable".into(),
+                "plugins".into(),
+                "--disable".into(),
+                "apps".into(),
+            ]);
+            push_config(&mut argv, "notify=[]".into());
+            if !spec.isolated {
+                let servers: BTreeSet<&str> = host
+                    .codex_mcp_servers
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|name| !name.is_empty())
+                    .collect();
+                for name in servers {
+                    push_config(&mut argv, format!("mcp_servers.{name}.enabled=false"));
+                }
+            }
         }
     }
 
@@ -186,7 +205,37 @@ fn python_json_string(value: &str, ensure_ascii: bool) -> String {
 mod tests {
     use serde_json::json;
 
+    use crate::wire::CodexConfig;
+
     use super::*;
+
+    fn base_spec(isolated: bool) -> RunSpec {
+        RunSpec {
+            prompt: "hi".into(),
+            model: "gpt-6-luna:low".into(),
+            agent: false,
+            isolated,
+            timeout: 180,
+            max_attempts: 5,
+            api_auth: false,
+            schema: None,
+            apple: None,
+            claude: None,
+            codex: None,
+            gemini: None,
+            openai_endpoint: None,
+        }
+    }
+
+    fn plan_argv(spec: &RunSpec, servers: &[&str]) -> Vec<String> {
+        let host = PlanHost {
+            codex_mcp_servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        match plan(spec, &host) {
+            InvocationPlan::Exec(exec) => exec.argv,
+            InvocationPlan::Http(_) => panic!("codex always plans an exec invocation"),
+        }
+    }
 
     #[test]
     fn developer_instructions_use_toml_safe_json_string_encoding() {
@@ -206,5 +255,68 @@ mod tests {
             })),
             r#"{"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}"#
         );
+    }
+
+    #[test]
+    fn mcp_off_emits_real_flags_and_sorted_unique_servers_when_not_isolated() {
+        let argv = plan_argv(
+            &base_spec(false),
+            &["slack", "node_repl", "", "computer-use", "node_repl"],
+        );
+        assert!(!argv.iter().any(|arg| arg.contains("features.mcp_servers")));
+        assert_eq!(
+            &argv[14..29],
+            &[
+                "-c",
+                "features.hooks=false",
+                "--disable",
+                "plugins",
+                "--disable",
+                "apps",
+                "-c",
+                "notify=[]",
+                "-c",
+                "mcp_servers.computer-use.enabled=false",
+                "-c",
+                "mcp_servers.node_repl.enabled=false",
+                "-c",
+                "mcp_servers.slack.enabled=false",
+                "-o",
+            ]
+        );
+    }
+
+    #[test]
+    fn mcp_off_skips_per_server_overrides_when_isolated() {
+        let argv = plan_argv(&base_spec(true), &["node_repl"]);
+        assert!(argv.contains(&"--ignore-user-config".to_owned()));
+        assert!(argv.contains(&"plugins".to_owned()));
+        assert!(argv.contains(&"apps".to_owned()));
+        assert!(argv.contains(&"notify=[]".to_owned()));
+        assert!(!argv.iter().any(|arg| arg.starts_with("mcp_servers.")));
+    }
+
+    #[test]
+    fn enable_mcp_and_agent_omit_mcp_off_flags() {
+        let mut with_mcp = base_spec(false);
+        with_mcp.codex = Some(CodexConfig {
+            bypass_approvals_and_sandbox: false,
+            developer_instructions: None,
+            enable_hooks: false,
+            enable_mcp: true,
+            sandbox: None,
+            service_tier: Some("fast".into()),
+        });
+        let mcp_argv = plan_argv(&with_mcp, &["node_repl"]);
+        assert!(!mcp_argv.contains(&"--disable".to_owned()));
+        assert!(!mcp_argv.contains(&"notify=[]".to_owned()));
+        assert!(!mcp_argv.iter().any(|arg| arg.starts_with("mcp_servers.")));
+
+        let mut agent = base_spec(false);
+        agent.agent = true;
+        let agent_argv = plan_argv(&agent, &["node_repl"]);
+        assert!(!agent_argv.contains(&"--disable".to_owned()));
+        assert!(!agent_argv.contains(&"notify=[]".to_owned()));
+        assert!(!agent_argv.iter().any(|arg| arg.starts_with("mcp_servers.")));
     }
 }

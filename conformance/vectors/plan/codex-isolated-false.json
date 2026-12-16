@@ -39,8 +39,12 @@
       "service_tier=fast",
       "-c",
       "features.hooks=false",
+      "--disable",
+      "plugins",
+      "--disable",
+      "apps",
       "-c",
-      "features.mcp_servers=false",
+      "notify=[]",
       "-o",
       "${file:result}"
     ],
