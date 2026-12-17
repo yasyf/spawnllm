@@ -140,12 +140,18 @@ func coreValidateSpec(spec coreSpec) error {
 	return err
 }
 
-func corePlan(provider Provider, spec coreSpec) (string, execPlan, httpPlan, error) {
+func corePlan(provider Provider, spec coreSpec, specEnv map[string]string) (string, execPlan, httpPlan, error) {
+	host := map[string]any{"platform": platform()}
+	if provider == ProviderCodex && !spec.Isolated && !spec.Agent && (spec.Codex == nil || !spec.Codex.EnableMCP) {
+		if servers := codexMCPServers(specEnv); len(servers) > 0 {
+			host["codex_mcp_servers"] = servers
+		}
+	}
 	raw, err := coreCall("plan", struct {
-		Host     map[string]string `json:"host"`
-		Provider Provider          `json:"provider"`
-		Spec     coreSpec          `json:"spec"`
-	}{Host: map[string]string{"platform": platform()}, Provider: provider, Spec: spec})
+		Host     map[string]any `json:"host"`
+		Provider Provider       `json:"provider"`
+		Spec     coreSpec       `json:"spec"`
+	}{Host: host, Provider: provider, Spec: spec})
 	if err != nil {
 		return "", execPlan{}, httpPlan{}, err
 	}

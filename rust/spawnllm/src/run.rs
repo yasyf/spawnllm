@@ -126,10 +126,21 @@ pub(crate) async fn dispatch_run(backend: &Backend, spec: RunSpec, wants_value: 
         return error_response(spec, error, Vec::new());
     }
     let provider = backend.provider();
+    let mut host = json!({ "platform": host::platform() });
+    if provider == "codex"
+        && !spec.isolated
+        && !spec.agent
+        && !spec.codex.as_ref().is_some_and(|config| config.enable_mcp)
+    {
+        let servers = host::codex_mcp_servers(spec.env.as_ref());
+        if !servers.is_empty() {
+            host["codex_mcp_servers"] = json!(servers);
+        }
+    }
     let plan_input = json!({
         "provider": provider,
         "spec": portable(&spec, backend.endpoint_value().as_ref()),
-        "host": { "platform": host::platform() },
+        "host": host,
     });
     let plan = match core_op::<InvocationPlan>("plan", plan_input) {
         Ok(plan) => plan,

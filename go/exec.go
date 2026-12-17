@@ -15,7 +15,7 @@ import (
 )
 
 func (b *cliBackend) execute(ctx context.Context, spec RunSpec, wantsValue bool) (*attempt, error) {
-	kind, plan, _, err := corePlan(b.provider, spec.core())
+	kind, plan, _, err := corePlan(b.provider, spec.core(), spec.Env)
 	if err != nil {
 		return nil, err
 	}

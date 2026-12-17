@@ -31,7 +31,7 @@ func (b *openaiBackend) execute(ctx context.Context, spec RunSpec, wantsValue bo
 		effort = &b.reasoningEffort
 	}
 	cs.OpenAIEndpoint = &coreOpenAI{APIKey: b.apiKey, BaseURL: b.baseURL, Model: b.model, ReasoningEffort: effort}
-	kind, _, plan, err := corePlan(ProviderOpenAIEndpoint, cs)
+	kind, _, plan, err := corePlan(ProviderOpenAIEndpoint, cs, nil)
 	if err != nil {
 		return nil, err
 	}

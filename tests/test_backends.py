@@ -188,6 +188,77 @@ class TestInvocationMaterialization:
         for path in inv.cleanup_paths:
             Path(path).unlink()
 
+    def test_codex_non_isolated_disables_configured_mcp_servers(self, tmp_path: Path) -> None:
+        (tmp_path / "config.toml").write_text(
+            '[mcp_servers.node_repl]\ncommand = "node_repl"\n\n'
+            '[mcp_servers.computer-use]\ncommand = "cua"\n\n'
+            '[mcp_servers.slack.env]\nFOO = "bar"\n'
+        )
+        argv = CodexCliBackend().build_command(
+            RunSpec(prompt="hi", model="gpt-5.5", isolated=False, env={"CODEX_HOME": str(tmp_path)})
+        )
+        assert "features.mcp_servers=false" not in argv
+        assert argv[argv.index("--disable") : argv.index("-o")] == [
+            "--disable",
+            "plugins",
+            "--disable",
+            "apps",
+            "-c",
+            "notify=[]",
+            "-c",
+            "mcp_servers.computer-use.enabled=false",
+            "-c",
+            "mcp_servers.node_repl.enabled=false",
+            "-c",
+            "mcp_servers.slack.enabled=false",
+        ]
+
+    def test_codex_non_isolated_reads_codex_home_from_environ(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "config.toml").write_text('[mcp_servers.node_repl]\ncommand = "node_repl"\n')
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+        argv = CodexCliBackend().build_command(RunSpec(prompt="hi", model="gpt-5.5", isolated=False))
+        assert "mcp_servers.node_repl.enabled=false" in argv
+
+    def test_codex_isolated_skips_host_mcp_server_overrides(self, tmp_path: Path) -> None:
+        (tmp_path / "config.toml").write_text('[mcp_servers.node_repl]\ncommand = "node_repl"\n')
+        argv = CodexCliBackend().build_command(
+            RunSpec(prompt="hi", model="gpt-5.5", isolated=True, env={"CODEX_HOME": str(tmp_path)})
+        )
+        assert "--ignore-user-config" in argv
+        assert "plugins" in argv
+        assert "apps" in argv
+        assert "notify=[]" in argv
+        assert not any(arg.startswith("mcp_servers.") for arg in argv)
+
+    def test_codex_enable_mcp_and_agent_skip_mcp_off_flags(self, tmp_path: Path) -> None:
+        (tmp_path / "config.toml").write_text('[mcp_servers.node_repl]\ncommand = "node_repl"\n')
+        env = {"CODEX_HOME": str(tmp_path)}
+        for spec in (
+            RunSpec(
+                prompt="hi",
+                model="gpt-5.5",
+                isolated=False,
+                env=env,
+                provider_configs={"codex": CodexConfig(enable_mcp=True)},
+            ),
+            RunSpec(prompt="hi", model="gpt-5.5", isolated=False, agent=True, env=env),
+        ):
+            argv = CodexCliBackend().build_command(spec)
+            assert "--disable" not in argv
+            assert "notify=[]" not in argv
+            assert not any(arg.startswith("mcp_servers.") for arg in argv)
+
+    def test_codex_missing_config_toml_omits_per_server_overrides(self, tmp_path: Path) -> None:
+        argv = CodexCliBackend().build_command(
+            RunSpec(prompt="hi", model="gpt-5.5", isolated=False, env={"CODEX_HOME": str(tmp_path)})
+        )
+        assert "plugins" in argv
+        assert "apps" in argv
+        assert "notify=[]" in argv
+        assert not any(arg.startswith("mcp_servers.") for arg in argv)
+
     def test_gemini_delivers_prompt_inline_with_empty_stdin_and_no_files(self) -> None:
         inv = GeminiCliBackend().invocation(RunSpec(prompt="hi", model="gemini-2.5-flash"))
         assert inv.argv[-2:] == ["-p", "hi"]

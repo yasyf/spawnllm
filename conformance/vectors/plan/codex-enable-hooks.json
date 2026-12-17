@@ -45,8 +45,12 @@
       "-c",
       "service_tier=fast",
       "--ignore-user-config",
+      "--disable",
+      "plugins",
+      "--disable",
+      "apps",
       "-c",
-      "features.mcp_servers=false",
+      "notify=[]",
       "-o",
       "${file:result}"
     ],

@@ -2,12 +2,29 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+import os
+import tomllib
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from spawnllm.backends.base import CliBackend
+from spawnllm.spec import CodexConfig
 
 if TYPE_CHECKING:
+    from spawnllm.spec import RunSpec
     from spawnllm.types import ProviderName, TModel
+
+
+def codex_mcp_servers(env: dict[str, str] | None = None) -> list[str]:
+    codex_home = (env or {}).get("CODEX_HOME") or os.environ.get("CODEX_HOME")
+    config_path = Path(codex_home) / "config.toml" if codex_home else Path.home() / ".codex" / "config.toml"
+    try:
+        raw = config_path.read_text()
+    except FileNotFoundError:
+        return []
+    data = tomllib.loads(raw)
+    servers = data.get("mcp_servers")
+    return sorted(servers) if isinstance(servers, dict) else []
 
 
 class CodexCliBackend(CliBackend):
@@ -37,3 +54,12 @@ class CodexCliBackend(CliBackend):
     binary: ClassVar[str] = "codex"
     install_hint: ClassVar[str] = "npm install -g @openai/codex"
     schema_dialect: ClassVar[str | None] = "openai"
+
+    def plan_host(self, spec: RunSpec) -> dict[str, Any]:
+        """Return host facts for `codex exec`, including user MCP server names for non-isolated MCP-off runs."""
+        host = super().plan_host(spec)
+        if spec.isolated or spec.agent or ((cfg := spec.config_for(CodexConfig)) is not None and cfg.enable_mcp):
+            return host
+        if servers := codex_mcp_servers(spec.env):
+            return host | {"codex_mcp_servers": servers}
+        return host
