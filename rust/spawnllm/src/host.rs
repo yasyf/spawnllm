@@ -50,7 +50,11 @@ pub(crate) fn codex_mcp_servers(spec_env: Option<&HashMap<String, String>>) -> V
         .and_then(|env| env.get("CODEX_HOME"))
         .filter(|value| !value.is_empty())
         .cloned()
-        .or_else(|| std::env::var("CODEX_HOME").ok().filter(|value| !value.is_empty()));
+        .or_else(|| {
+            std::env::var("CODEX_HOME")
+                .ok()
+                .filter(|value| !value.is_empty())
+        });
     let config_path = match codex_home {
         Some(dir) => PathBuf::from(dir).join("config.toml"),
         None => {
