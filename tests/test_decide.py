@@ -202,6 +202,7 @@ def test_openai_refusal_comes_back_beside_the_other_answers(monkeypatch: pytest.
         pytest.param(httpx.Response(529, text="overloaded"), [0.5], id="529-backs-off"),
         pytest.param(httpx.Response(429, headers={"retry-after-ms": "250"}), [0.25], id="429-honors-retry-after-ms"),
         pytest.param(httpx.ConnectError("reset"), [0.5], id="lost-connection-retries"),
+        pytest.param(httpx.ConnectTimeout("handshake timed out"), [0.5], id="connect-timeout-retries"),
     ],
 )
 def test_transient_failures_retry_inside_the_deadline(
@@ -216,6 +217,105 @@ def test_transient_failures_retry_inside_the_deadline(
     assert decision.answers["action"] == LabelAnswer(
         choice="rollback", probabilities={"none": 0.0, "release": 0.0, "rollback": 1.0}, confidence=1.0
     )
+
+
+def drive(
+    monkeypatch: pytest.MonkeyPatch, *outcomes: tuple[float | None, Reply]
+) -> tuple[list[float], list[httpx.Timeout], list[float]]:
+    now = [0.0]
+    slept: list[float] = []
+    timeouts: list[httpx.Timeout] = []
+    pending = list(outcomes)
+
+    class Clock:
+        def monotonic(self) -> float:
+            return now[0]
+
+        def sleep(self, seconds: float) -> None:
+            slept.append(seconds)
+            now[0] += seconds
+
+    class Client:
+        def post(self, url: str, *, headers: dict[str, str], json: Any, timeout: httpx.Timeout) -> httpx.Response:
+            timeouts.append(timeout)
+            elapsed, reply = pending.pop(0)
+            assert timeout.connect is not None
+            now[0] += timeout.connect if elapsed is None else elapsed
+            match reply:
+                case httpx.TransportError() as error:
+                    raise error
+                case httpx.Response() as response:
+                    return response
+
+    monkeypatch.setattr(module, "time", Clock())
+    monkeypatch.setattr(module, "sync_client", Client)
+    return now, timeouts, slept
+
+
+def test_connect_timeout_bounds_connect_and_retries_within_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    now, timeouts, slept = drive(
+        monkeypatch,
+        (None, httpx.ConnectTimeout("handshake timed out")),
+        (0.25, httpx.Response(200, json=JEV_RECORDED)),
+    )
+
+    decision = decide_sync(STATE, QUESTIONS, api_key="test-key", timeout=5.0)
+
+    assert timeouts == [httpx.Timeout(5.0, connect=1.5), httpx.Timeout(3.0, connect=1.5)]
+    assert slept == [0.5]
+    assert now == [2.25]
+    assert decision.answers["is_rollback_request"] == BinaryAnswer(p_yes=0.99, confidence=0.98)
+    assert decision.latency_ms == 250.0
+
+
+@pytest.mark.parametrize(
+    ("timeout", "expected_timeouts", "expected_slept", "expected_now"),
+    [
+        pytest.param(
+            5.0,
+            [httpx.Timeout(5.0, connect=1.5), httpx.Timeout(3.0, connect=1.5), httpx.Timeout(0.5, connect=0.5)],
+            [0.5, 1.0],
+            5.0,
+            id="fills-total-budget",
+        ),
+        pytest.param(2.0, [httpx.Timeout(2.0, connect=1.5)], [], 1.5, id="stops-when-backoff-misses-deadline"),
+    ],
+)
+def test_connect_timeouts_exhaust_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+    timeout: float,
+    expected_timeouts: list[httpx.Timeout],
+    expected_slept: list[float],
+    expected_now: float,
+) -> None:
+    now, timeouts, slept = drive(
+        monkeypatch, *((None, httpx.ConnectTimeout("handshake timed out")) for _ in expected_timeouts)
+    )
+
+    with pytest.raises(TimeoutError, match=f"no jev decision within {timeout:g}s"):
+        decide_sync(STATE, QUESTIONS, api_key="test-key", timeout=timeout)
+
+    assert timeouts == expected_timeouts
+    assert slept == expected_slept
+    assert now == [expected_now]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(httpx.ReadTimeout("read timed out"), id="read-timeout"),
+        pytest.param(httpx.WriteTimeout("write timed out"), id="write-timeout"),
+    ],
+)
+def test_non_connect_timeouts_do_not_retry(monkeypatch: pytest.MonkeyPatch, error: httpx.TimeoutException) -> None:
+    now, timeouts, slept = drive(monkeypatch, (0.5, error))
+
+    with pytest.raises(TimeoutError, match="no jev decision within 5s"):
+        decide_sync(STATE, QUESTIONS, api_key="test-key", timeout=5.0)
+
+    assert timeouts == [httpx.Timeout(5.0, connect=1.5)]
+    assert slept == []
+    assert now == [0.5]
 
 
 def test_a_retry_that_would_outlast_the_deadline_raises_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

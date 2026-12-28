@@ -281,6 +281,32 @@ func TestCodexMCPOffHostPlan(t *testing.T) {
 	}
 }
 
+func TestCodexMCPServersFollowsSymlinkConfig(t *testing.T) {
+	base := t.TempDir()
+	dotfilesDir := filepath.Join(base, "dotfiles")
+	codexDir := filepath.Join(base, "codex")
+	if err := os.MkdirAll(dotfilesDir, 0o700); err != nil {
+		t.Fatalf("mkdir dotfiles: %v", err)
+	}
+	if err := os.MkdirAll(codexDir, 0o700); err != nil {
+		t.Fatalf("mkdir codex: %v", err)
+	}
+	target := filepath.Join(dotfilesDir, "config.toml")
+	cfg := "[mcp_servers.node_repl]\ncommand = \"node_repl\"\n\n[mcp_servers.computer-use]\ncommand = \"cua\"\n"
+	if err := os.WriteFile(target, []byte(cfg), 0o600); err != nil {
+		t.Fatalf("write target config.toml: %v", err)
+	}
+	if err := os.Symlink(target, filepath.Join(codexDir, "config.toml")); err != nil {
+		t.Fatalf("symlink config.toml: %v", err)
+	}
+
+	got := codexMCPServers(map[string]string{"CODEX_HOME": codexDir})
+	want := []string{"computer-use", "node_repl"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("codexMCPServers = %v, want %v", got, want)
+	}
+}
+
 func TestCallRejectsUnknownModelTier(t *testing.T) {
 	_, err := Call(context.Background(), "ping", CallOpts{Backend: ClaudeBackend(), Model: ModelTier("unknown")})
 	if err == nil || !strings.Contains(err.Error(), `unknown model tier "unknown"`) {

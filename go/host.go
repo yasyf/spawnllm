@@ -29,7 +29,7 @@ func codexMCPServers(specEnv map[string]string) []string {
 	default:
 		return nil
 	}
-	data, err := os.ReadFile(configPath)
+	data, err := os.ReadFile(configPath) // #nosec G703 -- launcher intentionally reads caller-selected Codex config like the other hosts
 	if err != nil {
 		return nil
 	}

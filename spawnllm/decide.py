@@ -50,6 +50,7 @@ KEY_ENV: dict[TDecideProvider, str] = {"jev": "TYPESAFE_API_KEY", "openai": "OPE
 JEV_BASE_URL_ENV = "TYPESAFE_BASE_URL"
 KEY_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
 DEFAULT_TIMEOUT = 10.0
+CONNECT_TIMEOUT = 1.5
 
 CLIENT_LOCK = threading.Lock()
 CLIENT: httpx.Client | None = None
@@ -423,10 +424,11 @@ def decide_sync(
     """Ask every question about `state` in one request and return the typed answers.
 
     Keep each question to one observable fact and combine the answers in code; put counting,
-    dates, and arithmetic in code too. Retries 408, 429, 5xx, 529, and a lost connection with
-    backoff from 0.5s doubling to 5s, honoring `retry-after`, and only while the retry still fits
-    inside `timeout`. The Keychain read counts against `timeout` too, and an answer that arrives
-    after it raises `TimeoutError` rather than returning late.
+    dates, and arithmetic in code too. Retries 408, 429, 5xx, 529, a connect timeout (capped at
+    1.5s per try), and a lost connection with backoff from 0.5s doubling to 5s, honoring
+    `retry-after`, and only while the retry still fits inside `timeout`. The Keychain read counts
+    against `timeout` too, and an answer that arrives after it raises `TimeoutError` rather than
+    returning late.
 
     Args:
         state: The text to judge, or JSON data; Jev reads structure natively and OpenAI receives
@@ -457,13 +459,16 @@ def decide_sync(
     tries = 0
     while True:
         started = time.monotonic()
+        left = call.remaining()
         try:
             response = sync_client().post(
                 call.request["url"],
                 headers=call.request["headers"],
                 json=call.request["body"],
-                timeout=call.remaining(),
+                timeout=httpx.Timeout(left, connect=min(CONNECT_TIMEOUT, left)),
             )
+        except httpx.ConnectTimeout:
+            response = None
         except httpx.TimeoutException as exc:
             raise TimeoutError(f"no {provider.name} decision within {timeout:g}s") from exc
         except httpx.TransportError:
