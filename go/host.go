@@ -20,21 +20,16 @@ func codexMCPServers(specEnv map[string]string) []string {
 	if codexHome == "" {
 		codexHome = os.Getenv("CODEX_HOME")
 	}
-	var configDir string
+	var configPath string
 	switch {
 	case codexHome != "":
-		configDir = codexHome
+		configPath = filepath.Join(codexHome, "config.toml")
 	case home() != "":
-		configDir = filepath.Join(home(), ".codex")
+		configPath = filepath.Join(home(), ".codex", "config.toml")
 	default:
 		return nil
 	}
-	root, err := os.OpenRoot(configDir)
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = root.Close() }()
-	data, err := root.ReadFile("config.toml")
+	data, err := os.ReadFile(configPath) // #nosec G703 -- launcher intentionally reads caller-selected Codex config like the other hosts
 	if err != nil {
 		return nil
 	}
