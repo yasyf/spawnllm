@@ -2,7 +2,7 @@ module github.com/yasyf/spawnllm/go
 
 go 1.26
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/invopop/jsonschema v0.14.0

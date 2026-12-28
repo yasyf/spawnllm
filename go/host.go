@@ -20,16 +20,21 @@ func codexMCPServers(specEnv map[string]string) []string {
 	if codexHome == "" {
 		codexHome = os.Getenv("CODEX_HOME")
 	}
-	var configPath string
+	var configDir string
 	switch {
 	case codexHome != "":
-		configPath = filepath.Join(codexHome, "config.toml")
+		configDir = codexHome
 	case home() != "":
-		configPath = filepath.Join(home(), ".codex", "config.toml")
+		configDir = filepath.Join(home(), ".codex")
 	default:
 		return nil
 	}
-	data, err := os.ReadFile(configPath)
+	root, err := os.OpenRoot(configDir)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile("config.toml")
 	if err != nil {
 		return nil
 	}
